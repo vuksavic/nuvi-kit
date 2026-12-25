@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""build_mod.py: build modified main firmware and check the changes in an emulator.
+
+Usage: build_mod.py [delay_ms] [out.bin]     (default: 1500 pulls/firmware_log.bin)
+       build_mod.py row [out.bin]            (default: pulls/firmware_row.bin)
+"row" adds only the Settings row to the patch "verbose". "touch" adds touches from the PC to "row".
+It changes nothing that runs at startup.
+
+Mod 1: boot WARNING screen auto-dismiss timeout, stock 10000 ms.
+Handler 0x100a738e: if (tick_ms() - page->t0 > TIMEOUT) advance();
+"I Agree" calls the same advance() (0x100a7380), so a shorter timeout only
+takes the path that a tap already takes.
+
+Mod 2: plugging a PC in no longer restarts into storage mode. It starts the live
+USB link (0x100ed048), as stock does when diagnostics is open. The stock restart
+into storage is now a PC command: packet 0xf9 with the 4 bytes "STOR" (live.py
+storage). The packet task sends event 0x130 with that marker to the menu task,
+which then restarts as before. 0xf9 without the marker still works as in stock.
+Ejecting the drives with the cable in now restarts to the menu. Stock sends event 3
+there, which turns the nuvi off. Without a cable, eject still turns it off.
+This code replaces 0x10114658, a function without calls, pointers or jumps to it.
+
+Mod 3 (mods/firmware/boot.c, needs clang and lld): the startup page shows a log of
+the main task's startup calls, and Settings gets a "Service" row that opens the
+diagnostics menu. The code replaces 0x101f40e8, also unreachable, except for two
+words in its middle that neighbouring functions read.
+"""
+import hashlib, json, struct, subprocess, sys, tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = 0x10040000
+TIMEOUT_OFF = 0x675E8        # literal pool word; its only reader is 0x100a739e
+STOCK_MS = 10000
+
+
+START_LINK, BEFORE_RESTART, RESTART_STORAGE = 0x100ED048, 0x100D9DF6, 0x100ED008
+NOP = b"\0\x1c"               # adds r0, r0, #0
+NEW_CODE, MARKER = 0x10114658, b"STOR"
+C_CODE, C_TABLE = (0x101F40E8, 0x101F438C), (0x101F4394, 0x101F461A)    # start, end of the free space
+CALLS, LOG = 50, 0x11E80000            # LOG: free RAM, see boot.c
+SCRATCH = 0x11E04000                  # free memory in the emulator
+RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
+SET_CLOCK = 0x100EA30A
+QUEUE, SEND, PRODUCT = 0x1007672E, 0x100EFAAE, 0x100F2758
+DRAW, PRINTF, TICK = 0x1007190E, 0x10179938, 0x10235138
+
+def bl(at, target):
+    d = target - (at + 4)
+    assert -(1 << 22) <= d < 1 << 22 and not d & 1
+    return struct.pack("<HH", 0xF000 | d >> 12 & 0x7FF, 0xF800 | d >> 1 & 0x7FF)
+
+PATCHES = ROOT / "mods/patches"
+TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warning screen, live link on plug-in, storage command, startup status",
+          "row": "verbose plus a Service row in Settings", "touch": "row plus remote control from the PC and the right year from GPS",
+          "log": "row plus a startup log on the screen, never tried on a device"}
+
+
+def stock_file():
+    """The owner's own copy of the stock firmware. It is Garmin's, so it is not part of this project."""
+    f = ROOT / "stock/firmware.bin"
+    if not f.exists():
+        sys.exit("stock/firmware.bin is missing. Get it from your own nuvi: see nuvitool.py --import")
+    return f.read_bytes()
+
+
+def image(name):
+    """Stock firmware plus mods/patches/<name>.json. Both ends are checked by SHA-256."""
+    fw = bytearray(stock_file())
+    if name == "stock":
+        return bytes(fw)
+    p = json.loads((PATCHES / f"{name}.json").read_text())
+    if hashlib.sha256(fw).hexdigest() != p["stock_sha256"]:
+        sys.exit("stock/firmware.bin is not the stock 5.10 firmware this patch was made for")
+    for off, new in p["changes"].items():
+        off, new = int(off, 16), bytes.fromhex(new)
+        assert off + len(new) <= len(fw)
+        fw[off:off + len(new)] = new
+    if hashlib.sha256(fw).hexdigest() != p["result_sha256"]:
+        sys.exit(f"{name}: the patched firmware is not the expected one, do not use it")
+    return bytes(fw)
+
+
+def write_patch(name, title, fw):
+    """Only bytes that differ from stock, so the file holds nothing of Garmin's."""
+    old, changes, start = stock_file(), {}, None
+    assert len(old) == len(fw)
+    for i in range(len(fw) + 1):
+        differs = i < len(fw) and fw[i] != old[i]
+        if differs and start is None:
+            start = i
+        elif not differs and start is not None:
+            changes[hex(start)], start = fw[start:i].hex(), None
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    PATCHES.mkdir(exist_ok=True)
+    (PATCHES / f"{name}.json").write_text(json.dumps(
+        {"title": title, "hardware_id": 660, "stock_sha256": sha(old), "result_sha256": sha(fw), "changes": changes}, indent=1) + "\n")
+    assert image(name) == bytes(fw)
+
+
+def patch(fw, off, old, new):
+    assert len(old) == len(new) and fw[off:off + len(old)] == old, f"unexpected bytes at {off:#x}"
+    fw[off:off + len(new)] = new
+
+def assemble(parts):
+    """bytes stay as they are, strings are Thumb halfwords in hex"""
+    return b"".join(x if isinstance(x, bytes) else
+                    struct.pack(f"<{len(x.split())}H", *(int(h, 16) for h in x.split())) for x in parts)
+
+
+def live_link(fw):
+    code = NEW_CODE
+    asm = [
+        # storage_request: replaces the call for packet 0xf9, r4 = packet (+4 length, +8 data)
+        "b508 6862 2a04 d110",                    # push {r3,lr}; r2 = length; if != 4 goto stock
+        "68a2 6812 4b0f 429a d10b",               # r2 = *data; if != MARKER goto stock
+        "b08b 2000 9000 9202 4668 2198 0049 8081",  # event {page 0, id 0x130, +8 MARKER} on the stack
+        bl(code + 0x22, 0x10076720), "b00b bd08",   # send it to the menu task; return
+        bl(code + 0x2A, 0x100F2758), "bd08",      # stock: send product data
+        # cable_event: replaces what event 0x130 did for a PC
+        "b508 4807 6880 4905 4288 d103",          # if event+8 != MARKER goto live
+        bl(code + 0x3C, BEFORE_RESTART), bl(code + 0x40, RESTART_STORAGE),
+        bl(code + 0x44, START_LINK), "bd08",      # live: start the link; return
+        NOP, MARKER, struct.pack("<I", 0x1082BFC0),
+        # eject: replaces "send event 3", restarts with reason 0 (10 would stay off)
+        "b508 2300 2200 2100 2000", bl(code + 0x5E, RESTART), "bd08",
+    ]
+    blob = assemble(asm)
+    assert len(blob) == 0x64 <= 162
+    off = code - BASE
+    patch(fw, off, bytes(fw[off:off + 2]), bytes.fromhex("f0b5"))    # still the unused function
+    fw[off:off + len(blob)] = blob
+    patch(fw, 0x16D1A, bl(0x10056D1A, BEFORE_RESTART) + bl(0x10056D1E, RESTART_STORAGE),
+          bl(0x10056D1A, code + 0x30) + NOP * 2)
+    patch(fw, 0x1690A, bl(0x1005690A, START_LINK), bl(0x1005690A, code + 0x30))
+    patch(fw, 0xAFCAA, bl(0x100EFCAA, 0x100F2758), bl(0x100EFCAA, code))
+    patch(fw, 0xAD1D6, bl(0x100ED1D6, SET_MODE), bl(0x100ED1D6, code + 0x54))
+
+
+def compile_c(row=False, touch=False):
+    """boot.c -> {symbol: address}, code bytes, bytes of the call table and constants"""
+    script = f"""SECTIONS {{
+        .text {C_CODE[0]:#x} : {{ *(.text* {".rodata*" if row else ""}) }}
+        .calls {C_TABLE[0]:#x} : {{ *(.calls) *(.rodata*) }}
+        /DISCARD/ : {{ *(.ARM.* .comment .note*) }} }}
+        ASSERT(SIZEOF(.text) <= {C_CODE[1] - C_CODE[0]}, "code too big")
+        ASSERT(SIZEOF(.calls) <= {C_TABLE[1] - C_TABLE[0]}, "call table too big")"""
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        (d / "x.ld").write_text(script)
+        run = lambda *a: subprocess.run([str(x) for x in a], check=True, stdout=subprocess.PIPE, text=True).stdout
+        run("clang", *["-DROW_ONLY"] * row, *["-DTOUCH"] * touch, "--target=armv5te-none-eabi", "-mthumb", "-Oz", "-ffreestanding", "-fshort-wchar", "-fno-builtin",
+            "-Wall", "-Werror", "-c", ROOT / "mods/firmware/boot.c", "-o", d / "x.o")
+        run("ld.lld", "-e", "0", "-T", d / "x.ld", d / "x.o", "-o", d / "x.elf")
+        out = []
+        for s in (".text", ".calls")[:1 if row else 2]:
+            run("llvm-objcopy", "-O", "binary", "-j", s, d / "x.elf", d / "x.bin")
+            out.append((d / "x.bin").read_bytes())
+        syms = {l.split()[2]: int(l.split()[0], 16) & ~1 for l in run("llvm-nm", d / "x.elf").splitlines()}
+    return syms, *out
+
+def settings_row(fw, syms):
+    for site, old, new in ((0x10098578, 0x100A3BBC, "settings_list"), (0x10098364, 0x10076D50, "settings_open")):
+        patch(fw, site - BASE, bl(site, old), bl(site, syms[new]))
+
+def add_code(fw, code):
+    off = C_CODE[0] - BASE
+    patch(fw, off, bytes(fw[off:off + 4]), bytes.fromhex("70b5a94e"))    # still the unused function
+    fw[off:off + len(code)] = code
+
+def build_row():
+    fw = bytearray(image("verbose"))
+    syms, code = compile_c(row=True)
+    add_code(fw, code)
+    settings_row(fw, syms)
+    fw[-1] = (fw[-1] - sum(fw)) & 0xFF
+    return bytes(fw), len(code)
+
+
+def build_touch():
+    """The row image plus touches from the PC. Runs only after such a packet, except the year fix, which runs at the first GPS fix."""
+    fw = bytearray(image("row"))
+    _, old = compile_c(row=True)
+    syms, code = compile_c(row=True, touch=True)
+    off = C_CODE[0] - BASE
+    assert fw[off:off + len(old)] == old
+    fw[off:off + len(code)] = code
+    for site, name in ((0x10098578, "settings_list"), (0x10098364, "settings_open")):
+        fw[site - BASE:site - BASE + 4] = bl(site, syms[name])
+    patch(fw, NEW_CODE + 0x2A - BASE, bl(NEW_CODE + 0x2A, PRODUCT), bl(NEW_CODE + 0x2A, syms["usb_touch"]))
+    patch(fw, 0x95A40, bl(0x100D5A40, SET_CLOCK), bl(0x100D5A40, syms["gps_clock"]))
+    fw[-1] = (fw[-1] - sum(fw)) & 0xFF
+    return bytes(fw), len(code)
+
+
+def check_clock(fw):
+    """What the first GPS fix writes to the clock chip."""
+    def after(image, date):
+        t = int((date - datetime(1989, 12, 31)).total_seconds())
+        (_, r), = emulate(image, 0x100D5A40, 0x100D5A44, regs=(t,), stubs={SET_CLOCK: 1})[0]
+        return datetime(1989, 12, 31) + timedelta(seconds=r[0])
+    weeks = timedelta(weeks=1024)
+    for date in (datetime(2019, 4, 7), datetime(2026, 12, 25, 17, 6, 14), datetime(2038, 11, 20)):
+        assert after(image("marker"), date - weeks) == date - weeks and after(fw, date - weeks) == date
+    assert after(fw, datetime(2026, 12, 25)) == datetime(2026, 12, 25)      # a right date stays
+
+
+def check_touch(fw):
+    """From the packet to the event the touch panel would send, through the firmware's own code."""
+    pkt, data, page = 0x11E04000, 0x11E05000, 0x11E06000
+    def send(packet, handler=0x1008E047, mode=0):
+        mem = {}
+        for a, b in ((pkt, struct.pack("<III", 0xF9, len(packet), data)), (data, packet + b"\xee" * 4),
+                     (0x1082BF30, struct.pack("<I", page)), (page + 8, struct.pack("<I", handler)), (0x10D3FB16, bytes([mode]))):
+            mem.update({a + i: v for i, v in enumerate(b)})
+        got = []
+        def seen(uc, addr, r):
+            if addr == QUEUE:
+                got.append(("event", bytes(uc.mem_read(r[0], 16))))
+            elif addr == SEND:
+                got.append(("answer", r[0], r[1], bytes(uc.mem_read(r[3], r[2]))))
+            elif addr == PRODUCT:
+                got.append(("product", r[0], r[1]))
+        emulate(fw, 0x100EFCA6, 0x100EFCAE, regs=(0, 0, 0, 0, pkt, pkt + 12), r4=pkt, bytes_at=mem, seen=seen,
+                stubs={QUEUE: 0, SEND: 0, PRODUCT: 0, 0x100F040E: 0, 0x100F0344: 0})
+        return got
+    T = lambda state, x, y: b"TOUC" + struct.pack("<3H", state, x, y)
+    for state, x, y in ((0, 0, 0), (1, 300, 7), (2, 319, 239), (3, 5, 200), (4, 256, 128)):
+        for mode in (0, 3):                              # diagnostics also reports the touch to the PC
+            event, answer = send(T(state, x, y), mode=mode)
+            assert struct.unpack("<IHBHHx2H", event[1]) == (0, 0x3A, state, x, y, 0, 0), event
+            assert answer == ("answer", pkt + 12, 0xF9, b"\1")
+    no = [("answer", pkt + 12, 0xF9, b"\0")]
+    assert send(T(0, 320, 0)) == send(T(0, 0, 240)) == send(T(5, 0, 0)) == send(T(0, 9, 9), handler=0x100A30DB) == no
+    for other in (b"", b"TOUC", T(0, 1, 1) + b"x", b"TOUX" + bytes(6)):
+        assert send(other) == [("product", pkt + 12, 0xFF)]
+
+
+def startup_calls(fw):
+    """The bl instructions in the main task's normal start path: (address, target)."""
+    from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB
+    code = Cs(CS_ARCH_ARM, CS_MODE_THUMB).disasm(bytes(fw[0x11F8F0:0x11F9D2]), 0x1015F8F0)
+    calls = [(i.address, int(i.op_str[1:], 16)) for i in code if i.mnemonic == "bl"]
+    return [c for c in calls if c[0] != 0x1015F954]      # this one is conditional
+
+
+def c_mods(fw):
+    syms, code, table = compile_c()
+    calls = startup_calls(fw)
+    assert len(calls) == CALLS and table[:4 * CALLS] == bytes(4 * CALLS)
+    table = struct.pack(f"<{CALLS}I", *(target | 1 for _, target in calls)) + table[4 * CALLS:]
+    add_code(fw, code)
+    fw[C_TABLE[0] - BASE:C_TABLE[0] - BASE + len(table)] = table
+    for n, (site, target) in enumerate(calls):
+        patch(fw, site - BASE, bl(site, target), bl(site, syms["boot_step" if n else "boot_first"]))
+    patch(fw, 0x5386C, bl(0x1009386C, DRAW), bl(0x1009386C, syms["boot_draw"]))
+    settings_row(fw, syms)
+    # startup text box: top left instead of bottom centre, whole screen high
+    patch(fw, 0x36A5D0, struct.pack("<I6H", 0x10101DBD, 0x13A, 0, 0x49, 0x400, 0, 0) + struct.pack("<2H", 3, 0xA7),
+          struct.pack("<I6H", 0x10001DBD, 0x13A, 0, 0xEE, 0, 0, 0) + struct.pack("<2H", 3, 2))
+    return syms
+
+
+def build(ms):
+    fw = bytearray(image("marker"))
+    old, = struct.unpack_from("<I", fw, TIMEOUT_OFF)
+    assert old == STOCK_MS, f"unexpected word {old:#x} at {TIMEOUT_OFF:#x}"
+    struct.pack_into("<I", fw, TIMEOUT_OFF, ms)
+    live_link(fw)
+    c_mods(fw)
+    # Last byte is a checksum: the stock image sums to 0 mod 256.
+    fw[-1] = (fw[-1] - sum(fw)) & 0xFF
+    assert sum(fw) & 0xFF == 0
+    return bytes(fw)
+
+
+def load(uc, fw):
+    """Memory as the firmware's own MMU setup (0x100e2adc) maps it: image read-only, RAM full of garbage."""
+    from unicorn import UC_PROT_ALL, UC_PROT_EXEC, UC_PROT_READ
+    uc.mem_map(BASE, 0x6E0000, UC_PROT_READ | UC_PROT_EXEC)
+    uc.mem_write(BASE, bytes(fw))
+    uc.mem_map(BASE + 0x6E0000, 0x2000000 - 0x6E0000, UC_PROT_ALL)
+    uc.mem_write(LOG, b"\xa5" * 0x1000)
+
+
+def advances(fw, elapsed):
+    """Run the real tick handler with `elapsed` ms on the clock."""
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+    from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0,
+                                   UC_ARM_REG_SP)
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    load(uc, fw)
+    page, data, stop = 0x11E00000, 0x11E01000, 0x11E03000
+    w = lambda a, v: uc.mem_write(a, struct.pack("<I", v))
+    w(0x1082BF30, page)                      # current page
+    w(page + 0x0C, data)
+    w(data + 0x44, 5000)                     # t0
+    w(0x11D5E508, 5000 + elapsed)            # ms tick
+    hit = []
+    stubs = {0x10076F8E: 1,                  # page is on top
+             0x10077EB2: 0,                  # always 0 in this build
+             0x10076D50: 0}                  # page change
+
+    def hook(u, addr, size, _):
+        if addr in stubs:
+            if addr == 0x10076D50:
+                hit.append(addr)
+            u.reg_write(UC_ARM_REG_R0, stubs[addr])
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR) | 1)
+
+    uc.hook_add(UC_HOOK_CODE, hook)
+    uc.reg_write(UC_ARM_REG_SP, 0x11E02F00)
+    uc.reg_write(UC_ARM_REG_LR, stop | 1)
+    uc.emu_start(0x100A738E | 1, stop, count=1000)
+    return bool(hit)
+
+
+def usb_calls(fw, start, stop, state=10, mode=0, event=b"\0" * 4, packet=b""):
+    """Which USB functions run from `start`. state: cable (10 = PC), mode: system mode (3 = diagnostics)."""
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+    from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R4,
+                                   UC_ARM_REG_R5, UC_ARM_REG_R7, UC_ARM_REG_SP)
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    load(uc, fw)
+    uc.mem_write(0x10933428, bytes([state]))
+    uc.mem_write(0x10D3FB16, bytes([mode]))
+    uc.mem_write(0x10872049, b"\1")                   # start pages are done
+    uc.mem_write(0x1082BFC8, event)                   # event record +8
+    pkt, data, sp = 0x11E04000, 0x11E05000, 0x11E02F00
+    uc.mem_write(pkt, struct.pack("<III", 0xF9, len(packet), data))
+    uc.mem_write(data, packet + b"\0")
+    names = {START_LINK: "live", BEFORE_RESTART: "prepare", RESTART_STORAGE: "storage",
+             0x10076720: "event", 0x100F2758: "product"}
+    calls = []
+
+    def hook(u, addr, size, _):
+        if addr in names:
+            calls.append(names[addr])
+            if addr == 0x10076720:
+                page, eid, _, mark = struct.unpack("<IHH4s", u.mem_read(u.reg_read(UC_ARM_REG_R0), 12))
+                calls[-1] = (page, eid, mark)
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR) | 1)
+
+    uc.hook_add(UC_HOOK_CODE, hook)
+    uc.reg_write(UC_ARM_REG_SP, sp)
+    uc.reg_write(UC_ARM_REG_LR, 0x11E03001)
+    uc.reg_write(UC_ARM_REG_R4, pkt)
+    uc.reg_write(UC_ARM_REG_R5, pkt + 12)
+    uc.reg_write(UC_ARM_REG_R7, 0x55)
+    uc.emu_start(start | 1, stop, count=1000)
+    assert uc.reg_read(UC_ARM_REG_PC) == stop, "emulation did not reach the end"
+    assert (uc.reg_read(UC_ARM_REG_SP), uc.reg_read(UC_ARM_REG_R4), uc.reg_read(UC_ARM_REG_R7)) == (sp, pkt, 0x55)
+    return calls
+
+
+def check_rows(fw):
+    # Settings: 7 or 8 stock rows plus Service; row 7 asks for mode 3, the others open their page
+    for flag, rows in ((0, 8), (8, 9)):
+        got, uc = emulate(fw, 0x10098578, 0x1009857C, regs=(0x11E04000, 0x11E04004), stubs={0x100D016C: flag})
+        assert uc.reg_read(66) == rows, (uc.reg_read(66), rows)              # r0
+        lab, pages = struct.unpack("<2I", uc.mem_read(0x11E04000, 8))
+        stock = image("marker")
+        L, P = struct.unpack("<9H", uc.mem_read(lab, 18)), struct.unpack("<9I", uc.mem_read(pages, 36))
+        assert L[:7] + L[8:] == struct.unpack_from("<8H", stock, 0x370BAC) and L[7] == 1879
+        assert P[:7] + P[8:] == struct.unpack_from("<8I", stock, 0x370BBC) and P[7] == 0
+    for page, want in ((0, (0x1015EB8A, 3)), (0x1009E65B, (0x10076D50, 0))):
+        (addr, r), = emulate(fw, 0x10098364, 0x10098368, regs=(0, page, 0), stubs={0x1015EB8A: 0, 0x10076D50: 0})[0]
+        assert (addr, r[0]) == want and (addr != 0x10076D50 or r[1:3] == (page, 0))
+
+def check_c(fw):
+    syms, *_ = compile_c()
+    calls = startup_calls(image("marker"))
+    start_regs = (1, 2, 3, 4, SCRATCH, 1, 0, SCRATCH + 16)      # r4 and r7 point to variables there
+    # the whole start path: every original function runs once, in order, with its own arguments
+    seen, uc = emulate(fw, calls[0][0], 0x1015F9D2, r4=SCRATCH, regs=start_regs,
+                      stubs={TICK: 7, 0x100D42D4: 0, **{t: 0 for _, t in calls}})
+    old, _ = emulate(image("marker"), calls[0][0], 0x1015F9D2, r4=SCRATCH, regs=start_regs,
+                     stubs={0x100D42D4: 0, **{t: 0 for _, t in calls}})
+    ran = [c for c in seen if c[0] != TICK]
+    assert [a for a, _ in ran] == [a for a, _ in old] == [t for _, t in calls]
+    assert [r for _, r in ran] == [r for _, r in old], "arguments changed"
+    log = struct.unpack(f"<{CALLS + 3}I", uc.mem_read(LOG, 4 * (CALLS + 3)))
+    assert log == (0x4C4F4721, CALLS) + (7,) * CALLS + (0xA5A5A5A5,), "log contents or overrun"
+    # the text, with made-up times: 6 ms per call, call 3 takes 900 ms, call 20 is running
+    def show(n):
+        page, ptr = 0x11E04000, 0x11E05000
+        mem, ms = {page + 0x419: 3, page + 0x10: 3, 0x10B68E0C: 3, 0x10B68E14: 45, 0x10D41E68: 8}, 1000
+        mem.update({0x10D41E65 + 4 * t: t != 9 for t in range(10)})      # task 1 busy, task 9 not started
+        words = {0x1082BF30: ptr, ptr + 0xC: page, LOG: 0x4C4F4721, LOG + 4: n}
+        for i in range(n):
+            words[LOG + 8 + 4 * i] = ms
+            ms += 900 if i == 3 else 6
+        for a, w in words.items():
+            mem.update({a + k: v for k, v in enumerate(struct.pack("<I", w))})
+        done, uc = emulate(fw, 0x1009386C, 0x10093870, r4=page, regs=(17, 34, 51, 68), stubs={TICK: 5000, DRAW: 0}, bytes_at=mem)
+        assert done[-1] == (DRAW, (17, 34, 51, 68)) and uc.mem_read(page + 0x10, 1)[0] == 0
+        return bytes(uc.mem_read(page + 0x18, 1000)).decode("utf-16le").split("\0")[0]
+    text = show(20)
+    assert text.split("\n")[0] == "  5000  step 3  maps 3/45  wait 202", text
+    assert [l.split()[1:] for l in text.split("\n")[1:]] == [["900", f"{calls[3][1]:X}"], ["2992", f"{calls[19][1]:X}"]], text
+    assert show(CALLS).endswith(f"all {CALLS} done") and show(0).count("\n") == show(999).count("\n") == 0
+    return "startup log, for example:\n" + text
+
+
+def emulate(fw, start, stop, r4=0, regs=(), bytes_at={}, stubs={}, seen=lambda *_: None):
+    """Run start..stop. stubs: address -> return value; gives [(address, r0-r3)] and the memory."""
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
+    from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R4, UC_ARM_REG_SP
+    uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+    load(uc, fw)
+    for a, v in bytes_at.items():
+        uc.mem_write(a, bytes([v]))
+    calls = []
+
+    def hook(u, addr, size, _):
+        if addr in stubs:
+            calls.append((addr, tuple(u.reg_read(UC_ARM_REG_R0 + n) for n in range(4))))
+            seen(u, *calls[-1])
+            u.reg_write(UC_ARM_REG_R0, stubs[addr])
+            u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR))
+
+    uc.hook_add(UC_HOOK_CODE, hook)
+    sp = 0x11E02F00
+    uc.reg_write(UC_ARM_REG_SP, sp)
+    uc.reg_write(UC_ARM_REG_R4, r4)
+    for n, v in enumerate(regs):
+        uc.reg_write(UC_ARM_REG_R0 + n, v)
+    uc.emu_start(start | 1, stop, count=200000)
+    assert uc.reg_read(UC_ARM_REG_PC) == stop, f"stopped at {uc.reg_read(UC_ARM_REG_PC):#x}"
+    assert (uc.reg_read(UC_ARM_REG_SP), uc.reg_read(UC_ARM_REG_R4)) == (sp, r4)
+    return calls, uc
+
+
+if __name__ == "__main__":
+    touch = sys.argv[1:2] == ["touch"]
+    row = touch or sys.argv[1:2] == ["row"]
+    ms = int(sys.argv[1]) if len(sys.argv) > 1 and not row else 1500
+    assert 500 <= ms <= STOCK_MS, "delay_ms must be 500..10000"
+    out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / f"pulls/firmware_{'touch' if touch else 'row' if row else 'log'}.bin"
+    stock = image("marker")
+    if row:
+        fw, size = build_touch() if touch else build_row()
+        base = image("verbose")
+        changed = {i for i in range(len(fw)) if fw[i] != base[i]}
+        code = C_CODE[0] - BASE
+        assert len(fw) == len(base) and sum(fw) & 0xFF == 0
+        assert changed <= {*range(code, code + size), *range(0x58364, 0x58368), *range(0x58578, 0x5857C), len(fw) - 1,
+                            *(range(NEW_CODE + 0x2A - BASE, NEW_CODE + 0x2E - BASE) if touch else ()),
+                            *(range(0x95A40, 0x95A44) if touch else ())}
+        print(f"row build: {size} B of new code, {len(changed)} bytes differ from the patch verbose")
+    else:
+        fw = build(ms)
+    assert not advances(stock, STOCK_MS) and advances(stock, STOCK_MS + 1)
+    assert not advances(fw, ms) and advances(fw, ms + 1)
+    plug, packet = (0x100568DE, 0x100567C2), (0x100EFCA6, 0x100EFCAE)
+    assert usb_calls(stock, *plug) == ["prepare", "storage"] and usb_calls(fw, *plug) == ["live"]
+    for img in (stock, fw):                         # charger, diagnostics, normal 0xf9: unchanged
+        assert usb_calls(img, *plug, state=9) == usb_calls(img, *plug, mode=3) == ["live"]
+        assert usb_calls(img, *packet) == usb_calls(img, *packet, packet=b"STOX") == ["product"]
+        assert usb_calls(img, *packet, packet=b"STOR!") == ["product"]
+    assert usb_calls(fw, *packet, packet=MARKER) == [(0, 0x130, MARKER)]
+    for where in ({}, {"mode": 3}):
+        assert usb_calls(fw, *plug, event=MARKER, **where) == ["prepare", "storage", "live"]  # stubs return, the real restart does not
+    def eject(image, cable):
+        calls, _ = emulate(image, 0x100ED1CC, 0x100ED1E8, stubs={CABLE_IN: cable, SET_MODE: 0, RESTART: 0})
+        return [(a, r[0]) for a, r in calls[1:]]
+    assert eject(stock, 1) == [(SET_MODE, 3)] and eject(fw, 1) == [(RESTART, 0)]
+    assert eject(stock, 0) == eject(fw, 0) == [(RESTART, 10)]
+    check_rows(fw)
+    if touch:
+        check_touch(fw)
+        check_clock(fw)
+        print("touches from the PC reach the event queue, refused on the calibration page;\na GPS fix sets the right year")
+    if not row:
+        print(check_c(fw))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(fw)
+    name = "touch" if touch else "row" if row else "log"
+    write_patch(name, TITLES[name], fw)
+    diff = [(hex(i), stock[i], fw[i]) for i in range(len(fw)) if stock[i] != fw[i]]
+    print(f"emulation OK: warning {STOCK_MS} -> {ms} ms, plug-in gives the live link, storage by PC command,\neject returns to the menu")
+    print(f"wrote {out} ({len(fw)} B), {len(diff)} bytes changed, {diff[0][0]} to {diff[-1][0]}")

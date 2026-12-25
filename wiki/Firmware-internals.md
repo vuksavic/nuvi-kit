@@ -1,0 +1,109 @@
+# Firmware internals
+
+All addresses are for hardware ID 0660, version 5.10. Subtract `0x10040000` for the file offset; pointers to Thumb
+functions have bit 0 set.
+
+## Memory
+
+| Address | Content |
+|---|---|
+| `0x10000000` | boot block |
+| `0x10040000` to `0x10720000` | main firmware, **read-only** at runtime (set up at `0x100e2adc`) |
+| up to `0x11d60964`, some to `0x11d6d758` | variables |
+| `0x10d42d90`-`0x11542d90` | heap, 8 MB, inside the above |
+| `0x11d6d758` to `0x11f00000` | free and writable, about 1.5 MB |
+| from `0x11f00000` | page tables |
+
+## Pages
+
+Every screen is one handler function that switches on an event code.
+
+| | |
+|---|---|
+| Event code | `0x1082bfc0` + 4 |
+| Current page | pointer at `0x1082bf30`, its data at +`0xc`, its handler at +8 |
+| Change page | `0x10076d50(n, handler, arg)` |
+| Send an event to the menu task | `0x10076720` |
+
+| Event | Meaning |
+|---|---|
+| `0x9b` | create |
+| `0x73` | draw |
+| `0x38` | touch, for pages |
+| `0x3a` | raw touch, from the panel |
+| `0x12f` | timer |
+| `0x130` | cable or storage change |
+| `0x147` | camera button |
+
+## Useful functions
+
+| Address | Job |
+|---|---|
+| `0x10235138` | milliseconds |
+| `0x1016e1ce` | text for a string index |
+| `0x10179938` | formatted print, UTF-16 |
+| `0x1007190e` | draw a text box. Flags: bits 19-20 horizontal, byte +`0xf` bits 1-2 vertical |
+| `0x10234768` | set a task's event flag |
+| `0x100efaae` | send a USB packet |
+| `0x1015db28` | raise a system event |
+| `0x1014bf22`, `0x1014bb78`, `0x1014be48` | read, write and delete a stored setting |
+| `0x1015eb8a` | request a system mode |
+| `0x100e7d66` | restart with a reason |
+| `0x100ea30a` | set the clock chip, seconds since 1989-12-31 |
+| `0x100df25a` | backlight, 0 to 100 |
+| `0x10161d70`, `0x10161df0` | tone on (Hz, duration), off |
+| `0x100782a6` | post a touch |
+
+## System modes
+
+The byte at `0x10d3fb16`. 0 is normal, 3 is diagnostics. Only 0 and 1 are saved, so diagnostics should not survive a
+restart.
+
+## Texts
+
+- Texts are used by **index** into a table of 2,041 pointers at file offset `0x49bc7c`. It points to names like
+  `TXT_Calculator_STR_M`. The English texts follow in the same order from about `0x4ca988`.
+- That is why no code points to a text directly. `fw.py str` finds the index and the places that load it.
+- An index alone is weak evidence, because small numbers appear everywhere. Check the disassembly.
+- Translations on the drive (`.gtt`) are XML files that use the names.
+
+## Menus
+
+**Tools** has seven entries at `0x370b18`, each `{u16 id, u16 text, u16 icon, u16 0}`: Settings, Help, Picture Viewer,
+Calculator, Currency Converter, Unit Converter, World Clock. The builder `0x100a3db8` adds all of them without any check.
+The screen shows four at a time, and the others are behind the down arrow.
+
+| Entry | Page |
+|---|---|
+| Picture Viewer | `0x1008a618` |
+| Calculator | `0x10079b50` |
+| Currency Converter | `0x1007abf4` |
+| Unit Converter | `0x100902ee` |
+| World Clock | `0x100a6a7c` |
+
+**Settings** gets its rows from `0x100a3bbc`. Display settings are at `0x100997bc`, System settings at `0x1009e65a`.
+
+## Map drawing
+
+- The map task `0x10131fae` waits for flags. `0x200` means draw.
+- `0x10132188` requests a redraw at once, without looking at the time.
+- `0x1012d40c` draws and calls the layer renderer `0x10135032`. The only timer there (`0x10134f84`, 500 ms) shows
+  partial pictures during a long draw.
+- We found no limit on the redraw rate. How long a draw takes depends on map density, detail level and storage speed.
+- `0x1015eb58` reads what looks like a debug flag at `0x10d3fb14`. With it set, the code records how long a draw took,
+  so it may work as a benchmark (not tried).
+
+## Where to look
+
+Estimated from the texts found in each area.
+
+| Offsets | Area |
+|---|---|
+| `0x000000`-`0x01ffff`, `0x120000` | guidance phrases |
+| `0x030000`-`0x06ffff` | pages and page framework |
+| `0x0a0000` | flash storage, USB drive |
+| `0x0b0000` | updater, GPS chip flashing |
+| `0x0e0000`-`0x10ffff` | navigation, tracks, position |
+| `0x120000`-`0x13ffff` | map drawing |
+| `0x150000` | demo, sound and picture packages |
+| `0x180000`-`0x1dffff` | map file readers (TRE, RGN, LBL, NOD, NET, MDR, TYP, DEM) |

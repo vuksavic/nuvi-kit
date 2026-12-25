@@ -1,0 +1,11 @@
+{
+ "title": "stock, only shown as version 5.99",
+ "hardware_id": 660,
+ "stock_sha256": "60c5ed341fb1949e591f745a4350d40cba2310b885e98583f41d67c7c19e46bf",
+ "result_sha256": "9714fdb24c791fe7f2abcea60adc27c8a555310a8dc2149b080b892a8f724565",
+ "changes": {
+  "0x383afa": "5702",
+  "0x383b22": "39",
+  "0x383b24": "39"
+ }
+}

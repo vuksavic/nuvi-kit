@@ -1,0 +1,14 @@
+# Garmin's files and your own dumps: never commit them
+stock/
+pulls/
+*.bin
+*.BIN
+*.gcd
+*.GCD
+*.img
+*.srf
+*.UNL
+*.unl
+last_id.bin
+update.log
+__pycache__/

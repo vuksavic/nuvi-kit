@@ -1,0 +1,81 @@
+# USB modes and live link
+
+| USB ID | Mode | Speaks |
+|---|---|---|
+| `091e:2294` | storage | normal USB drive |
+| `091e:0003`, name "nüvi 250" | live link of the running firmware | Garmin packets |
+| `091e:0003`, name "nüvi 2xx" | flashing mode or LOADER | Garmin packets, little more than flashing |
+
+**Never start a flasher on the live link.** Our flasher checks the name and stops.
+
+## Getting the live link
+
+- **Stock:** open the service menu on battery ([how](Hidden-features.md)), then plug in. Exit returns to the menus and
+  the link stays up. Confirmed.
+- **Our firmware:** just plug in.
+
+Linux binds its `garmin_gps` driver and offers `/dev/ttyUSB0`. Our tools take the device over and give it back.
+
+## What decides the mode
+
+- Cable state: byte `0x10933428`. 10 is a PC, 9 another source, 11 not known yet. Three equal samples are needed
+  (`0x100e0312`).
+- Event `0x130` in `0x1005673e` handles a change. With state 9 or in diagnostics it starts USB without a
+  restart (`0x100ed048`). With state 10 it restarts with reason `0xb` (`0x100ed008`).
+- `0x10b41b0d` is 1, storage, only after reason `0xb`. Otherwise the firmware speaks Garmin packets.
+
+What we saw on the unit:
+
+- With our firmware, starting with the cable in goes to the menu. Stock goes to storage. The check at `0x10093098` seems to run
+  before the cable state is known. That is why the storage command exists.
+- The storage command takes about 2.3 seconds, and the link comes back about 17 seconds after an eject.
+- With the live link up, the power switch shows "Charging Battery. Slide the Power key to turn on." The link survives.
+
+## Packets
+
+Endpoints: bulk out `0x03`, bulk in `0x81`, interrupt in `0x82`. "Data available" comes on `0x82`, the data on `0x81`.
+
+```
+u8 type   0 = USB layer, 0x14 = application
+u8[3]     0
+u16 id
+u8[2]     0
+u32 length
+data
+```
+
+1. Send type 0, ID 5 (start session). The nüvi answers with ID 6 and its unit ID, which is **private**.
+2. Send type `0x14`, ID `0xfe`. The answer `0xff` holds u16 product ID (660), u16 version and the name. `0xfd` lists
+   protocols, `0xf8` more names.
+3. Commands are packet `0x0a` with a u16.
+
+This is Garmin's documented device interface, with many additions. All of them: [USB packets](USB-packets.md).
+
+In flashing mode, asking for the product once a second keeps the session open. Without traffic it ends after about 12
+seconds.
+
+## Screenshots
+
+| Step | Send | Answer |
+|---|---|---|
+| name | `0x36b` + u16 image | `0x36c` text |
+| size | `0x36f` + u16 image | `0x370`: from byte 4 u16 height, width, bytes per row |
+| open | `0x371` + u16 image | `0x372` handle, 0 = refused |
+| read | `0x374` + handle | `0x375` handle + pixels, RGB565 |
+| close | `0x373` + handle | |
+
+Image 0 is the screen, image 1 the startup picture. Always close, also after an error. Asking for 8 pieces ahead
+takes 0.47 s per picture, one at a time takes 1.3 s, and so do 16.
+
+**`0x375` and `0x377` in the other direction write pictures.** Never send them.
+
+## In diagnostics
+
+While the service page is open, the nüvi sends two packets about once a second without being asked:
+
+| Packet | Content |
+|---|---|
+| `0x27` | s16, temperature 1 in °C |
+| `0x28` | two u16: unknown, then VMAX in mV |
+
+`--health` logs them. After you leave diagnostics it can take several seconds until it opens again.
