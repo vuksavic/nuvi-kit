@@ -7,11 +7,11 @@
   unknown.
 - Why does the clock chip lose its time when our unit is fully off? The effect is explained in [Clock and GPS](Clock-and-GPS.md).
   The old battery is one suspect. The clock being 632 seconds ahead once is still unexplained.
-- Is the bootloader region 5 or 8?
-- How can region 41, the settings, be backed up? LOADER refuses.
+- What is in region 41? Nothing we tried can read it.
 - Which sensor channel is which? How is the battery measured?
-- What are the 121 records of command `0x0f`, and regions 13, 34 and 45?
+- What are the 121 records of command `0x0f`, and what is region 34 for?
 - Which power switch direction counts for flashing mode?
+- Does dragging work in the PC display mode (`--desk`)? The code for it is in, but we have not tried it.
 
 ## Not tried yet
 

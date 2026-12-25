@@ -32,6 +32,8 @@ TESTED = {
     "1aee391471c1c22058a8734b9af1ce253c905e74dc56c1f3a398b46c6179f3ed": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix, touch display for the PC",
     "e3d3aecfe2afaf7bc1a1c7f58d5d8e81848144b4e090e604a83c89a0cb842935": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix, touch display for the PC, programs from the PC",
     "ffc2fbbea8692f81b5e09fa61829dfb8a939ad468c8d66b2e277c19480bd4eb8": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC",
+    "fba29ca6f9143adeb18389cac229f4df965c2107d3005ed2e842f2645337041a": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC and from the storage",
+    "47db356daba298f8d3d7d820682a539e01777a489db7515ba12b7abdb8e34670": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC and from the storage, faster map",
 }
 SD_SCRIPT = b"rrgn,14,1:/rgn14.bin\nrrgn,41,1:/rgn41.bin\n"     # copies firmware to the card, writes nothing
 STOCK, LDR = ROOT / "stock/firmware.bin", ROOT / "stock/Ldr.bin"     # Garmin's, from the owner's own nuvi
@@ -383,6 +385,7 @@ def parser():
     add("--show", lambda a: live("show", a.show), "running nüvi: show a picture until you tap it (needs the display firmware)", metavar="PICTURE")
     add("--desk", lambda a: live("desk", a.desk), "running nüvi: this PC's clock, load and memory, 0 = until a tap on the lower edge (needs the display firmware)", nargs="?", const=0, type=float, metavar="SECONDS")
     add("--page", lambda a: live("page", a.page), "running nüvi: open one of the 99 pages, also hidden ones. Some may crash it (needs the apps firmware)", type=int, metavar="N")
+    add("--backup", lambda a: live("backup", a.backup), "running nüvi: copy the bootloader, the settings and the startup picture to a folder. Keep it private (needs the apps firmware)", metavar="FOLDER")
     add("--app", lambda a: live("app", *a.app), "running nüvi: compile a C program and run it from RAM (needs the apps firmware and clang)", nargs="+", metavar=("FILE", "NUMBER"))
     add("--tap", lambda a: live("tap", *a.tap), "running nüvi: touch the screen, 0-319 and 0-239, optionally held", nargs="+", metavar=("X", "Y"))
     add("--splash", lambda a: live("splash", *a.splash), "running nüvi: save the startup picture as PNG", nargs="*", metavar="FILE")
@@ -391,7 +394,7 @@ def parser():
     add("--status", lambda a: files("status"), "storage mode: firmware, free space, contents", **yes)
     add("--ls", lambda a: files("ls", *a.ls), "storage mode: list a folder", nargs="*", metavar="FOLDER")
     add("--pull", lambda a: files("pull"), "storage mode: copy screenshots, tracks and logs to pulls/", **yes)
-    add("--push", lambda a: files("push", *a.push), "storage mode: add .srf, .jpg, .gpx or .gpi files, never replaces", nargs="+", metavar="FILE")
+    add("--push", lambda a: files("push", *a.push), "storage mode: add .srf, .jpg, .gpx or .gpi files, or a .c program for the Service row; never replaces", nargs="+", metavar="FILE")
     add("--release", lambda a: files("release"), "storage mode: eject", **yes)
     add("--check-image", lambda a: print(check_image(a.check_image)), "check a firmware file without flashing", metavar="FILE")
     add("--flash", flash, "write FILE to the main firmware region (14)", metavar="FILE")
@@ -569,7 +572,7 @@ def gui():
                 messagebox.showinfo("nuvitool", "Choose a file or folder first.")
 
         def push(self):
-            names = filedialog.askopenfilenames(filetypes=[("nüvi files", "*.srf *.jpg *.jpeg *.gpx *.gpi")])
+            names = filedialog.askopenfilenames(filetypes=[("nüvi files", "*.srf *.jpg *.jpeg *.gpx *.gpi *.c")])
             if names and messagebox.askokcancel("Add files", "Copy these to the nüvi?\n\n" + "\n".join(Path(n).name for n in names)):
                 self.run(["--push", *names])
 

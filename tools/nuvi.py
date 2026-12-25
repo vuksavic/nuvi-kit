@@ -9,6 +9,8 @@
                              .jpg .jpeg  top folder      (cropped and scaled to 320x180, the splash size)
                              .gpx        Garmin/gpx
                              .gpi        Garmin/Poi
+                             .c          Garmin/start.bin, compiled: the program behind Settings > Service
+                                         (needs the apps firmware and clang)
   nuvi.py release          eject both volumes: with our firmware the nuvi restarts to the menu,
                            with stock it turns off
   nuvi.py test             self-check, no device needed
@@ -24,7 +26,7 @@ from pathlib import Path
 import monitor
 
 ROOT = Path(__file__).resolve().parent.parent
-FOLDERS = {".srf": "Garmin/Vehicle", ".jpg": "", ".jpeg": "", ".gpx": "Garmin/gpx", ".gpi": "Garmin/Poi"}
+FOLDERS = {".srf": "Garmin/Vehicle", ".jpg": "", ".jpeg": "", ".gpx": "Garmin/gpx", ".gpi": "Garmin/Poi", ".c": "Garmin"}
 RESERVE = 1 << 20    # leave 1 MiB free, the firmware writes its own files here
 
 
@@ -124,6 +126,12 @@ def prepare(path):
     ext = p.suffix.lower()
     if ext not in FOLDERS:
         sys.exit(f"{p.name}: refused, only {' '.join(FOLDERS)} files can be pushed")
+    if ext == ".c":
+        import live
+        code = live.compile_app(p)
+        if len(code) > live.PROGRAM_SIZE:
+            sys.exit(f"{p.name}: refused, the program is larger than 3 MB")
+        return Path("Garmin/start.bin"), code
     data = p.read_bytes()
     if ext == ".srf":
         import srf
@@ -187,6 +195,9 @@ def test():
         (t / "car.srf").write_bytes(srf.sample())
         dst, data = prepare(t / "car.srf")
         assert str(dst) == "Garmin/Vehicle/car.srf" and data == srf.sample()
+        if shutil.which("clang") and shutil.which("ld.lld"):
+            dst, data = prepare(ROOT / "mods/apps/bricks.c")
+            assert str(dst) == "Garmin/start.bin" and data and len(data) % 2040 == 0
         write(dev, [(dst, data)])
         assert refused(write, dev, [(dst, b"other")]) and (dev / dst).read_bytes() == data   # no overwrite
         (t / "bad.srf").write_bytes(data[:-1] + bytes([data[-1] ^ 1]))

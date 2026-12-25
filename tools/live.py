@@ -19,6 +19,7 @@
   live.py desk [SEC]       this PC's clock, load and memory on the nuvi, 0 = until a tap on the lower edge or Ctrl-C
   live.py page N           open one of the 99 pages, also hidden ones. Some need data and may crash the nuvi (needs apps firmware)
   live.py app FILE.c [N...] compile a program, run it from RAM, print its result (needs apps firmware and clang)
+  live.py backup FOLDER    copy the bootloader, the settings and the startup picture to the PC (needs apps firmware)
   live.py menu on|off      open or leave the hidden diagnostics menu
   live.py calibrate        open the touch calibration; tapping the dots replaces the stored one
   live.py test             self-check, no device needed
@@ -126,9 +127,21 @@ def position(d):
 AHEAD = 8                                 # 0.5 s per screen; 1 takes 1.3 s and so does 16
 
 
+def program_runs(link):
+    """A program that has the screen renews its time all the while. Firmware without the patch 'apps' never says yes."""
+    link.send(0xF9, b"PEEK" + struct.pack("<2I", 0x11E82000, 8))
+    first = next((d for p, d in link.packets(1) if p == 0xF9), b"")
+    if len(first) != 8 or first[:4] != b"SCRN":
+        return False
+    time.sleep(0.3)
+    return peek(link, 0x11E82000, 8) not in (first, bytes(4) + first[4:])
+
+
 def shot(link, index=0, name=b"Screen Shot"):
     """Image 0 is the screen, image 1 the stored splash. Returns a Pillow image."""
     from PIL import Image
+    if program_runs(link):
+        sys.exit("a program has the screen; a screenshot now would crash the nuvi. Wait until the program ends")
     which = struct.pack("<H", index)
     ask = link.ask
     got = ask(0x36B, which, 0x36C).split(b"\0")[0]
@@ -313,6 +326,36 @@ def call(link, function, *args, seconds=5):
         if peek(link, JOB + 32, 4) != done:
             return struct.unpack("<i", peek(link, JOB + 28, 4))[0]
     sys.exit(f"started, but not finished after {seconds} s")
+
+
+REGION_READ = 0x100E8D69                                             # (region, offset, size, buffer) -> 0 if it worked
+BACKUP = {5: "bootloader", 13: "settings, private", 16: "startup picture", 34: "unknown", 45: "unknown"}
+
+
+def region(link, number, size=None, step=0x10000):
+    """Contents of a flash region, read by the running firmware. It refuses regions 41 and 43."""
+    size = size or struct.unpack("<I", link.ask(0x3D4, bytes([number]), 0x3D5)[:4])[0]
+    out, buffer = b"", PROGRAM + 0x100000
+    while len(out) < size:
+        n = min(step, size - len(out))
+        if call(link, REGION_READ, number, len(out), n, buffer):
+            sys.exit(f"region {number}: the nuvi cannot read at {len(out):#x}")
+        out += peek(link, buffer, n)
+    return out
+
+
+def backup(link, folder):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for n, name in BACKUP.items():
+        file = folder / f"region_{n}.bin"
+        if file.exists():
+            sys.exit(f"{file} is already there, choose another folder")
+        data = region(link, n)
+        same = "read twice, same" if region(link, n) == data else "CHANGED between two reads, so parts may not fit together"
+        file.touch(mode=0o600)
+        file.write_bytes(data)
+        print(f"{file} ({name}): {len(data)} bytes, {same}", flush=True)
 
 
 def compile_app(path):
@@ -699,6 +742,9 @@ def main(a):
     elif cmd == "page" and len(a) == 2:
         with Link() as l:
             page(l, int(a[1]))
+    elif cmd == "backup" and len(a) == 2:
+        with Link() as l:
+            backup(l, a[1])
     elif cmd == "app" and 2 <= len(a) <= 6:
         with Link() as l:
             app(l, a[1], *map(int, a[2:]))

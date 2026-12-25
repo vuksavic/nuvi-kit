@@ -89,10 +89,16 @@ int settings_list(const u16 **label, void *const **page) {
     return n + 1;
 }
 
+#ifdef APPS
+static int start_file(void);
+#else
+#define start_file() 1
+#endif
+
 void settings_open(int how, void *page, int arg) {
     if (page)
         OPEN_PAGE(how, page, arg);
-    else
+    else if (start_file())
         SET_MODE(3); /* what the 5 s hold on the main menu does */
 }
 
@@ -171,6 +177,7 @@ SECOND static void pc_draw(char *sender, const unsigned *data, unsigned length) 
             PC->in = PC->out = 0;
         PC->last = TICK();
         PC->magic = SCRN;
+        *(volatile char *)0x10836401 = 1; /* the panel may report the next movement; the menus do this in 0x100781e0 */
         COPY(BUFFERS[DRAWN == BUFFERS[0] ? 5 : 0] + offset, data + 2, length);
         for (; PC->out != PC->in; n++, PC->out++)
             for (int i = 0; i < 3; i++)
@@ -199,19 +206,37 @@ struct job {
 };
 #define JOB ((volatile struct job *)0x11e83000) /* free RAM, see LOG */
 
+SECOND static unsigned start(unsigned (*run)(unsigned, unsigned, unsigned, unsigned), const unsigned *arg) {
+    CLEAN();
+    FORGET();
+    unsigned result = run(arg[0], arg[1], arg[2], arg[3]);
+    POST_PAGE(PAGE, 0x73); /* draw */
+    return result;
+}
+
 /* Replaces a call in the loop of the task that runs the pages, because only that task may change pages and draw. */
 SECOND void ui_step(int state) {
     if (JOB->magic == CALL) {
         JOB->magic = 0; /* first, so a crash does not repeat after the restart */
         if (TICK() - JOB->asked < 2000) {
-            CLEAN();
-            FORGET();
-            JOB->result = JOB->run(JOB->arg[0], JOB->arg[1], JOB->arg[2], JOB->arg[3]);
+            JOB->result = start(JOB->run, (const unsigned *)JOB->arg);
             JOB->done++;
-            POST_PAGE(PAGE, 0x73); /* draw */
         }
     }
     UI_STEP(state);
+}
+
+/* The Service row runs a program from the internal storage, if there is one. The menus keep working when it is missing or
+returns 1: then the service menu opens as usual. This already runs in the task of the pages. */
+static const u16 start_path[] __attribute__((section(".calls.path"))) = L"0:/Garmin/start.bin";
+
+static int start_file(void) {
+    void *file;
+    if (((int (*)(const u16 *, int, void **))0x100c60c7)(start_path, 1, &file))
+        return 1;
+    int size = ((int (*)(void *, void *, int))0x100c5f95)(file, PROGRAM, PROGRAM_SIZE);
+    ((void (*)(void *))0x100c5f35)(file);
+    return size <= 0 || start((void *)(PROGRAM + 1), (const unsigned *)0x1023de78) == 1; /* 16 zero bytes: no arguments */
 }
 
 static int app_packet(char *sender, const unsigned *data, unsigned length) {
@@ -220,7 +245,7 @@ static int app_packet(char *sender, const unsigned *data, unsigned length) {
         SEND(sender, 0xf9, data[2], (const void *)data[1]);
         return 1;
     }
-    if (data[0] == LOAD && length >= 8) {
+    if (data[0] == LOAD) { /* length is at least 8 here */
         length -= 8;
         ok = data[1] <= PROGRAM_SIZE && length <= PROGRAM_SIZE - data[1];
         if (ok)

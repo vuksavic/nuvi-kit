@@ -12,7 +12,7 @@ Usage: build_mod.py [delay_ms] [out.bin]     (default: 1500 pulls/firmware_log.b
 Neither changes anything that runs at startup. "fast" is "touch" without the fixed waits of the startup page.
 "clock" is "fast", and without a fix the GPS module can only set the clock forward.
 "display" is "clock", and the PC can take over the screen and the touches.
-"apps" is "display", and the PC can load programs into RAM, run them and read memory.
+"apps" is "display", and the PC can load programs into RAM, run them and read memory. It also fills backgrounds faster.
 
 Mod 1: boot WARNING screen auto-dismiss timeout, stock 10000 ms.
 Handler 0x100a738e: if (tick_ms() - page->t0 > TIMEOUT) advance();
@@ -47,6 +47,7 @@ START_LINK, BEFORE_RESTART, RESTART_STORAGE = 0x100ED048, 0x100D9DF6, 0x100ED008
 NOP = b"\0\x1c"               # adds r0, r0, #0
 NEW_CODE, MARKER = 0x10114658, b"STOR"
 C_CODE, C_TABLE = (0x101F40E8, 0x101F438C), (0x101F4394, 0x101F461A)    # start, end of the free space
+FILL_CODE, STOCK_FILL, FILL_CALL = (0x10152830, 0x10152950), 0x10231508, 0x101B0AAE    # free space, stock function, its call
 CALLS, LOG = 50, 0x11E80000            # LOG: free RAM, see boot.c
 SCRATCH = 0x11E04000                  # free memory in the emulator
 RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
@@ -71,7 +72,7 @@ TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warni
           "fast": "touch without the fixed waits at startup, about 2 seconds faster",
           "clock": "fast, and without a fix the GPS module can only set the clock forward, so its wrong dates are ignored",
           "display": "clock, and the PC can use the screen as a touch display",
-          "apps": "display, and the PC can run programs and open every page, for developers",
+          "apps": "display, faster map, and the PC can run programs and open every page, for developers",
           "log": "row plus a startup log on the screen, never tried on a device"}
 
 
@@ -160,7 +161,7 @@ def compile_c(row=False, touch=False, clock=False, display=False, apps=False):
     """boot.c -> {symbol: address}, code bytes, bytes of the call table and constants"""
     script = f"""SECTIONS {{
         .text {C_CODE[0]:#x} : {{ *(.text* {".rodata*" if row else ""}) }}
-        .calls {C_TABLE[0]:#x} : {{ *(.calls) *(.rodata*) }}
+        .calls {C_TABLE[0]:#x} : {{ *(.calls*) *(.rodata*) }}
         /DISCARD/ : {{ *(.ARM.* .comment .note*) }} }}
         ASSERT(SIZEOF(.text) <= {C_CODE[1] - C_CODE[0]}, "code too big")
         ASSERT(SIZEOF(.calls) <= {C_TABLE[1] - C_TABLE[0]}, "call table too big")"""
@@ -247,10 +248,66 @@ def build_display():
     return bytes(fw), size
 
 
+def add_fill(fw):
+    """mods/firmware/fill.c in place of 0x1015282e, a function without calls, pointers or jumps to it"""
+    with tempfile.TemporaryDirectory() as d:
+        o, elf, out = (Path(d) / n for n in ("x.o", "x.elf", "x.bin"))
+        for c in (["clang", "--target=armv5te-none-eabi", "-mthumb", "-Oz", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror", "-c",
+                   ROOT / "mods/firmware/fill.c", "-o", o], ["ld.lld", "-e", "fill", f"-Ttext={FILL_CODE[0]:#x}", o, "-o", elf],
+                  ["llvm-objcopy", "-O", "binary", "-j", ".text", elf, out]):
+            subprocess.run([str(x) for x in c], check=True)
+        code = out.read_bytes()
+    assert len(code) <= FILL_CODE[1] - FILL_CODE[0], len(code)
+    at = FILL_CODE[0] - BASE
+    assert fw[at - 4:at - 2].hex() == "f8bd", "the function before it must end with a return"
+    fw[at:at + len(code)] = code
+    patch(fw, FILL_CALL - BASE, bl(FILL_CALL, STOCK_FILL), bl(FILL_CALL, FILL_CODE[0]))
+
+
+def check_fill(stock, fw):
+    """Random rectangles, clips, colors and pixel sizes: the same memory afterwards as with the stock fill."""
+    import random
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB
+    port, bitmap, pattern, pixels, size = 0x11000000, 0x11001000, 0x11002000, 0x11100000, 200000
+    rnd, faster = random.Random(250), 0
+
+    def run(image, start, regs, blocks):
+        uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB)
+        uc.mem_map(0x10000000, 0x2000000)
+        uc.mem_write(BASE, bytes(image))
+        for at, data in blocks:
+            uc.mem_write(at, data)
+        saved = [0x1111 * i for i in range(1, 9)]                       # r4 to r11 must survive
+        for r, v in zip((66, 67, 68, *range(70, 78), 12, 10), (*regs, *saved, 0x11800000, 0x11900001)):
+            uc.reg_write(r, v)
+        uc.emu_start(start | 1, 0x11900000)
+        assert [uc.reg_read(r) for r in range(70, 78)] == saved and uc.reg_read(12) == 0x11800000
+        return uc.mem_read(pixels - 4096, size), uc.mem_read(port, 0x60)
+
+    for n in range(80):
+        bits, wide, color = rnd.choice((16, 16, 16, 8)), rnd.choice((320, 240, 64)), rnd.randrange(0xffff)
+        color = color & 0xff if bits == 8 else color
+        colors = [(color, color ^ 0x11), (color, color), (0xffff, color), (color, 0xffff)][n % 8 if n % 8 < 4 else 0]
+        p, m = bytearray(rnd.randbytes(0x60)), bytearray(16)
+        struct.pack_into("<H", p, 6, 2 if n % 9 == 8 else 0)
+        struct.pack_into("<4H", p, 0x1c, rnd.randrange(12), rnd.randrange(8), rnd.randrange(20, 190), rnd.randrange(20, wide - 8))
+        struct.pack_into("<2H", p, 0x28, *colors)
+        struct.pack_into("<I", p, 0x38, bitmap)
+        struct.pack_into("<I", p, 0x40, pattern)
+        struct.pack_into("<I", m, 0, pixels)
+        m[8] = bits
+        struct.pack_into("<H", m, 12, (wide * bits + 31) // 32 * 4)
+        x, y, w, h = rnd.randint(-20, 90), rnd.randint(-40, 60), rnd.randint(0, 330), rnd.randint(0, 220)
+        blocks = ((port, bytes(p)), (bitmap, bytes(m)), (pattern, rnd.randbytes(128)), (pixels - 4096, rnd.randbytes(size)))
+        regs = port, (x & 0xffff) << 16 | w, (y & 0xffff) << 16 | h
+        assert run(stock, STOCK_FILL, regs, blocks) == run(fw, FILL_CODE[0], regs, blocks), (n, x, y, w, h, bits, colors)
+
+
 def build_apps():
     fw = bytearray(image("display"))
     parts = dict(row=True, touch=True, clock=True, display=True)
     size = replace_code(fw, compile_c(**parts), compile_c(**parts, apps=True))
+    add_fill(fw)
     fw[-1] = (fw[-1] - sum(fw)) & 0xFF
     return bytes(fw), size
 
@@ -351,6 +408,35 @@ def check_apps(fw):
     assert packet(0, b"PEEK" + struct.pack("<2I", BASE, 1024))[0] == [fw[:1024]]
     for other in (b"PEEK" + struct.pack("<2I", BASE, 1025), call + b"x", b"CALL" + bytes(4), b"PEEKPEEK"):
         assert packet(0, other)[0] == []                                 # the stock answer
+
+
+def check_start_file(fw):
+    """The Service row: a program from the storage runs once, everything else ends in the service menu."""
+    program, mode, clean, forget, post = 0x11651000, 0x1015EB8A, 0x1023278C, 0x10232AE0, 0x100770FA
+    opened, read, close = 0x100C60C6, 0x100C5F94, 0x100C5F34
+
+    def tap(missing=0, size=2040, result=0):
+        got = []
+        def seen(uc, addr, r):
+            if addr == opened:
+                name = bytes(uc.mem_read(r[0], 64)).decode("utf-16le").split("\0")[0]
+                assert (name, r[1]) == ("0:/Garmin/start.bin", 1)
+                uc.mem_write(r[2], struct.pack("<I", 0x11E07000))
+            elif addr == read:
+                assert r[:3] == (0x11E07000, program, 0x2FF000)
+            elif addr == close:
+                assert r[0] == 0x11E07000
+            elif addr == program:
+                assert r[:4] == (0, 0, 0, 0), "a program from the storage gets no arguments"
+            got.append(addr if addr != mode else (mode, r[0]))
+        emulate(fw, 0x10098364, 0x10098368, regs=(0, 0, 0), seen=seen, stubs={opened: missing, read: size, close: 0, clean: 0,
+                forget: 0, post: 0, mode: 0, program: result})
+        return got
+    service = [(mode, 3)]
+    assert tap(missing=4) == [opened] + service
+    assert tap(size=0) == tap(size=-1) == [opened, read, close] + service
+    assert tap() == [opened, read, close, clean, forget, program, post]
+    assert tap(result=1) == [opened, read, close, clean, forget, program, post] + service
 
 
 def check_first(stock, fw):
@@ -672,7 +758,8 @@ if __name__ == "__main__":
                             *(range(STEP_TABLE - BASE, STEP_TABLE - BASE + 20) if fast else ()),
                             *(range(C_TABLE[0] - BASE, C_TABLE[1] - BASE) if display else ()),
                             *(i for at in (MENU_SHOW, *PANEL_TOUCH) for i in range(at - BASE, at - BASE + 4) if display),
-                            *(range(UI_LOOP - BASE, UI_LOOP - BASE + 4) if apps else ())}
+                            *((*range(UI_LOOP - BASE, UI_LOOP - BASE + 4), *range(FILL_CALL - BASE, FILL_CALL - BASE + 4),
+                           *range(FILL_CODE[0] - BASE, FILL_CODE[1] - BASE)) if apps else ())}
         print(f"row build: {size} B of new code, {len(changed)} bytes differ from the patch verbose")
     else:
         fw = build(ms)
@@ -699,7 +786,10 @@ if __name__ == "__main__":
         print("touches from the PC reach the event queue, refused on the calibration page;\na GPS fix sets the right year")
     if apps:
         check_apps(fw)
+        check_start_file(fw)
         print("programs from the PC run once in the page task")
+        check_fill(stock, fw)
+        print("the faster fill leaves the same pixels as the stock one")
     if display:
         check_display(fw)
         print("the PC can draw and gets the touches, the menus come back when it stops")

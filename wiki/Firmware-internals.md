@@ -103,6 +103,9 @@ The screen shows four at a time, and the others are behind the down arrow.
 - `0x1012d40c` draws and calls the layer renderer `0x10135032`. The only timer there (`0x10134f84`, 500 ms) shows
   partial pictures during a long draw.
 - We found no limit on the redraw rate. How long a draw takes depends on map density, detail level and storage speed.
+- The background fill `0x10231508` sets every pixel alone, through a pattern of 32 rows with two colors. It took about 16 ms of
+  each redraw. `mods/firmware/fill.c` (patch `apps`) lets it draw 32 rows and copies the rest. Measured on our unit, median of
+  about 50 redraws: 52 to 43 ms with few roads, 78 to 67 ms for a city.
 - `0x1015eb58` reads the flag at `0x10d3fb14`. With it set, the map shows how long each draw took. See
   [Hidden features](Hidden-features.md#map-drawing-time-confirmed).
 

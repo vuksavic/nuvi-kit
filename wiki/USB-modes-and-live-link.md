@@ -116,3 +116,27 @@ The result of the last call is at `0x11e8301c`, the number of finished calls at 
 
 A program has full access to the device, also to its flash memory, and the PC side does not check what it does. Run only
 programs that you have read. The program itself is gone after a restart. While it runs, the menus stand still.
+
+`mods/apps/bricks.c` is a brick game for the finger. It shows how a program gets touches:
+
+- `own_screen()` in every round of the loop takes the screen and the touches, `leave_screen()` gives them back.
+- `next_touch()` returns the waiting touches. The panel code reports one movement and then waits until the menus ask for the
+  next (`0x100781e0` sets the byte `0x10836401`). `next_touch()` sets that byte, because the menus stand still.
+
+**No screenshot while a program runs.** The screenshot takes a lock that the task of the menus needs. After two requests during
+a game our nüvi stopped with "RTL Trap", error `6E5D8009`, and needed the power switch. `nuvitool.py` now refuses.
+
+### Start a program without the PC
+
+The Service row in Settings runs `Garmin/start.bin` from the internal storage. Without that file, the service menu opens as
+before. Confirmed on our unit with the game.
+
+1. Switch to storage mode: `nuvitool.py --storage`
+2. Copy the program: `nuvitool.py --push mods/apps/bricks.c`. This compiles it and stores it as `Garmin/start.bin`.
+3. Restart to the menu: `nuvitool.py --release`
+
+`--push` never replaces a file. Delete the old `start.bin` first if you want another program.
+
+The program gets four zeros as arguments. If it returns 1, the service menu opens afterwards. With a program stored, the
+service menu also still opens by holding the main menu for 5 seconds. Nothing runs at startup, so a broken program cannot keep
+the nüvi from starting.

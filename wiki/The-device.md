@@ -19,21 +19,24 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 | Region | Size | Content |
 |---|---|---|
 | 3 | `0x3cf8000` | basemap |
-| 5 | `0x40000` | boot block software 5.10 |
+| 5 | `0x40000` | bootloader, "Boot Block Software" 5.10 |
 | 10 | | map region, readable by file name over USB (from the code) |
-| 13 | `0xe0000` | unknown |
+| 13 | `0xe0000` | **settings and private data**: touch calibration, saved time, favorites, map unlock codes |
 | **14** | `0x6e0000` | **main firmware, the only one we write** |
 | 16 | `0x40000` | startup picture |
 | 17 | `0x3685000` | voices |
-| 34, 45 | `0x20000` | unknown |
-| 41 | `0x200000` | settings that survive a power cut. No backup yet: LOADER answers "Error" |
+| 34 | `0x20000` | nearly empty, starts with the same mark as region 13 |
+| 45 | `0x20000` | empty |
+| 41 | `0x200000` | unknown. Neither LOADER nor the read function of the firmware can read it |
 | 43 | `0x20000` | X-Loader software 2.50 |
 | 48 | `0x5d800000` | internal drive, with the flash translation layer (FTL) |
 | 49 | `0x5bb5d000` | detailed map |
 
-The boot file in Garmin's update has the stream number 8, and older notes call the bootloader "region 8". The
-running firmware reports a size of 0 for region 8 and lists the boot block as region 5. We never write
-either, so this is still open.
+The bootloader is region 5: all 169,216 used bytes of the region are in Garmin's decrypted boot file. That file has the
+stream number 8 in the update, so older notes say "region 8". We never write it, because it is the way back after a bad flash.
+
+`nuvitool.py --backup FOLDER` copies regions 5, 13, 16, 34 and 45 to the PC (patch `apps`). It only reads. **Keep the copy of
+region 13 private**, it holds map unlock codes and favorites. We have not tried to write a backup back.
 
 ## Sensors
 

@@ -1,7 +1,7 @@
 /* What a program on the nüvi can use. Addresses are for HWID 0660, v5.10. Needs the patch "apps".
    Run it with: nuvitool.py --app FILE.c [up to 4 numbers]
    The menus wait while a program runs, so it has to return. Call SLEEP often, or the other tasks starve.
-   There is no C library and no division by a variable. Global variables start with their values at each upload. */
+   There is no C library. Global variables start with their values at each upload. */
 typedef unsigned short u16;
 
 #define TICK()      (((unsigned (*)(void))0x10235139)())        /* milliseconds since the start */
@@ -10,3 +10,56 @@ typedef unsigned short u16;
 #define SHOW()      (((void (*)(void *))0x100df6f5)(BACK_BUFFER)) /* show it, and draw into the other one from now on */
 
 int app(int a, int b, int c, int d) __attribute__((section(".start")));
+
+/* The processor cannot divide, so the compiler calls these. They give the quotient and, in the upper half, the remainder. */
+unsigned long long __aeabi_uidivmod(unsigned n, unsigned by) {
+    unsigned quotient = 0, rest = 0;
+    for (int i = 31; i >= 0; i--) {
+        rest = rest << 1 | (n >> i & 1);
+        if (by && rest >= by)
+            rest -= by, quotient |= 1u << i;
+    }
+    return (unsigned long long)rest << 32 | quotient;
+}
+unsigned __aeabi_uidiv(unsigned n, unsigned by) { return __aeabi_uidivmod(n, by); }
+long long __aeabi_idivmod(int n, int by) {
+    unsigned long long r = __aeabi_uidivmod(n < 0 ? -(unsigned)n : n, by < 0 ? -(unsigned)by : by);
+    int quotient = r, rest = r >> 32;
+    return (unsigned long long)(unsigned)(n < 0 ? -rest : rest) << 32 | (unsigned)((n ^ by) < 0 ? -quotient : quotient);
+}
+int __aeabi_idiv(int n, int by) { return __aeabi_idivmod(n, by); }
+
+/* Touches. The patch "display" keeps them for whoever owns the screen, see struct pc in mods/firmware/boot.c.
+   Call own_screen() at least every 3 s, and leave_screen() before app() returns. */
+struct touch { u16 state, x, y; };                              /* 0 down, 1 move, 2 and 3 up, 4 still down */
+struct owner { unsigned magic, last, in, out; struct touch touch[8]; };
+#define OWNER ((volatile struct owner *)0x11e82000)
+
+static inline void own_screen(void) {
+    if (OWNER->magic != 0x4e524353)
+        OWNER->in = OWNER->out = 0;
+    OWNER->last = TICK();
+    OWNER->magic = 0x4e524353;
+}
+
+static inline void leave_screen(void) {
+    OWNER->magic = 0;
+}
+
+static inline int next_touch(struct touch *t) { /* 0 if there is none */
+    /* The touch panel reports one movement, then waits for this. The menus do it (0x100781e0), but they stand still now. */
+    *(volatile unsigned char *)0x10836401 = 1;
+    if (OWNER->out == OWNER->in)
+        return 0;
+    volatile struct touch *from = &OWNER->touch[OWNER->out & 7];
+    t->state = from->state, t->x = from->x, t->y = from->y;
+    OWNER->out++;
+    return 1;
+}
+
+static inline void box(int x, int y, int w, int h, unsigned color) { /* cut off at the edges of the screen */
+    int right = x + w > 320 ? 320 : x + w, bottom = y + h > 240 ? 240 : y + h;
+    for (int j = y < 0 ? 0 : y; j < bottom; j++)
+        for (int i = x < 0 ? 0 : x; i < right; i++)
+            BACK_BUFFER[j * 320 + i] = color;
+}
