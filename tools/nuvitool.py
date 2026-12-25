@@ -28,6 +28,8 @@ TESTED = {
     "3516a4a704f40c1b6fe2ef4f2c44b72a0bf6fe17ff099c25e70a41f43da437fe": "live link, storage command, startup status, Service row in Settings",
     "07d7086aadef9b7474c51a9b8d7d7910fafa41aa1ebd6081c8ba67e71485caa5": "live link, storage command, startup status, Service row, remote control, GPS year fix",
     "fced986e3cf612afe52bf8348b6370cbe9f814b14eba1d6738ecc93bd945c9c9": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start",
+    "e8c140a234ffbd7eac3a1bd89c3aee24dc4f38e536ab963d4be1467945c815dc": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix",
+    "1aee391471c1c22058a8734b9af1ce253c905e74dc56c1f3a398b46c6179f3ed": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix, touch display for the PC",
 }
 SD_SCRIPT = b"rrgn,14,1:/rgn14.bin\nrrgn,41,1:/rgn41.bin\n"     # copies firmware to the card, writes nothing
 STOCK, LDR = ROOT / "stock/firmware.bin", ROOT / "stock/Ldr.bin"     # Garmin's, from the owner's own nuvi
@@ -336,8 +338,8 @@ def files(*args):
 
 def build(a):
     kind, *out = a.build
-    if kind not in ("row", "touch", "fast", "log") or len(out) > 1:
-        sys.exit("use --build row, touch, fast or log, then optionally OUT.bin")
+    if kind not in ("row", "touch", "fast", "clock", "display", "log") or len(out) > 1:
+        sys.exit("use --build row, touch, fast, clock, display or log, then optionally OUT.bin")
     sys.exit(subprocess.run([sys.executable, ROOT / "tools/build_mod.py", "1500" if kind == "log" else kind, *out]).returncode)
 
 
@@ -376,6 +378,8 @@ def parser():
     add("--remote", lambda a: remote(), "running nüvi: live screen in a window, click to touch (touching needs the touch firmware)", **yes)
     add("--brightness", lambda a: live("bright", a.brightness), "running nüvi: backlight, 7 to 100 percent", type=int, metavar="PERCENT")
     add("--sound", lambda a: live("sound", *a.sound), "running nüvi: play a tone, default 470 Hz for 2 seconds", nargs="*", metavar=("HZ", "SECONDS"))
+    add("--show", lambda a: live("show", a.show), "running nüvi: show a picture until you tap it (needs the display firmware)", metavar="PICTURE")
+    add("--desk", lambda a: live("desk", a.desk), "running nüvi: this PC's clock, load and memory, 0 = until a tap on the lower edge (needs the display firmware)", nargs="?", const=0, type=float, metavar="SECONDS")
     add("--tap", lambda a: live("tap", *a.tap), "running nüvi: touch the screen, 0-319 and 0-239, optionally held", nargs="+", metavar=("X", "Y"))
     add("--splash", lambda a: live("splash", *a.splash), "running nüvi: save the startup picture as PNG", nargs="*", metavar="FILE")
     add("--storage", lambda a: live("storage"), "running nüvi: restart into storage mode (needs the modified firmware)", **yes)
@@ -389,7 +393,7 @@ def parser():
     add("--flash", flash, "write FILE to the main firmware region (14)", metavar="FILE")
     add("--import", import_firmware, "take the stock firmware out of your GUPDATE.GCD or SD card dump (rgn14.bin)", metavar="FILE")
     add("--patch", patch, "make modified firmware from your stock firmware, alone: list the patches", nargs="*", metavar=("NAME", "OUT"))
-    add("--build", build, "for developers: compile the patches again, needs clang: row, touch (row plus remote control), fast (touch with a shorter start) or log (startup log, untested)", nargs="+", metavar=("KIND", "OUT"))
+    add("--build", build, "for developers: compile the patches again, needs clang: row, touch (row plus remote control), fast (touch with a shorter start), clock (fast, GPS sets the clock only with a fix), display (clock, PC can use the screen) or log (startup log, untested)", nargs="+", metavar=("KIND", "OUT"))
     add("--sd-check", sd_check, "is this card set to start LOADER?", metavar="CARD")
     add("--sd-backup", sd_backup, "copy the firmware dump and logs from the card to pulls/", metavar="CARD")
     add("--sd-arm", sd_arm, "start LOADER at the next power-on", metavar="CARD")
@@ -474,6 +478,7 @@ def gui():
             left.pack(side="left", anchor="n")
             self.rows(left, [
                 ("Device info", ["--info"], ("running",), "Product, versions and maps"),
+                ("Desk display", ["--desk"], ("running",), "This PC's clock, load and memory on the nüvi, until you press Stop. Needs the display firmware."),
                 ("Remote control", ["--remote"], ("running",), "Live screen, click to touch. Needs the touch firmware."),
                 ("Screenshot", ["--screenshot"], ("running",), "Saved in pulls/shots"),
                 ("Startup picture", ["--splash"], ("running",), "Saves the current one as PNG"),

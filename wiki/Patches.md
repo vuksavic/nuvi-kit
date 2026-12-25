@@ -10,6 +10,8 @@ result. `nuvitool.py --patch` checks both, so a wrong base or a damaged patch ca
 | `row` | verbose, plus a "Service" row in Settings | runs on our unit |
 | `touch` | row, plus remote control and the GPS year fix | runs on our unit, year fix not yet seen with a real GPS fix |
 | `fast` | touch, without the fixed waits of the startup page | runs on our unit, about 2 seconds faster |
+| `clock` | fast, and the GPS module sets the clock only with a fix | runs on our unit. One timed start took 24.3 seconds, 4 more than `fast`, cause unknown |
+| `display` | clock, and the PC can use the nüvi as a touch display | runs on our unit: picture and touch confirmed |
 | `log` | row, with a startup log on the screen | **emulated only, never flashed** |
 
 Each one is complete and made for the stock image. You do not stack them.

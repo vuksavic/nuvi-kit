@@ -15,6 +15,8 @@
   live.py clock [set]      compare the clock with this PC, set: copy the PC's time (both UTC)
   live.py bright PERCENT   backlight, 7 to 100 like the nuvi's own setting; the nuvi may set its own value again
   live.py sound [HZ] [SEC] play a tone, 20-20000 Hz, default 470 Hz for 2 s
+  live.py show PICTURE     show a picture until you tap it or press Ctrl-C (needs display firmware)
+  live.py desk [SEC]       this PC's clock, load and memory on the nuvi, 0 = until a tap on the lower edge or Ctrl-C
   live.py menu on|off      open or leave the hidden diagnostics menu
   live.py calibrate        open the touch calibration; tapping the dots replaces the stored one
   live.py test             self-check, no device needed
@@ -24,7 +26,7 @@ then plug the cable in. Exit returns to the normal menus and the link stays up.
 The nuvi shows up as 091e:0003, the same USB id as
 flashing mode, so this tool stops when the product data has no "nüvi 250".
 
-Only storage, menu, health, calibrate, clock set, bright, sound and tap change anything: the clock, the mode,
+Only storage, menu, health, calibrate, clock set, bright, sound, tap, show and desk change anything: the clock, the mode,
 the page shown, the backlight, or whatever the tap hits. Image commands 0x375 and 0x377 write to the nuvi and are never sent.
 On Linux the garmin_gps driver also offers the link as /dev/ttyUSB0 (gpsd can use
 it); the driver is detached while this runs and attached again afterwards.
@@ -180,6 +182,103 @@ def tap(link, x, y, seconds=0):
             touch(link, 4, x, y)
     finally:
         touch(link, 2, x, y)
+
+
+def rgb565(im):
+    """320x240 picture -> the bytes of the nuvi's screen"""
+    from PIL import Image, ImageChops
+    r, g, b = im.convert("RGB").resize((320, 240)).split()
+    low = ImageChops.add(g.point(lambda v: v << 3 & 0xE0), b.point(lambda v: v >> 3))
+    high = ImageChops.add(r.point(lambda v: v & 0xF8), g.point(lambda v: v >> 5))
+    return Image.merge("LA", (low, high)).tobytes()
+
+
+class Screen:
+    """The nuvi as a touch display, needs the patch 'display'. Call draw() at least every 2 s: after 3 s
+    without it, or at the end of the with block, the nuvi shows its own menus again."""
+    PIECE = 2048                     # the nuvi's receive buffer holds 4096 bytes and does not check the size
+
+    def __init__(self, link):
+        self.link, self.old = link, b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.send(0xFFFFFFFF)
+        self.answer()
+
+    def send(self, offset, pixels=b""):
+        self.link.send(0xF9, b"SCRN" + struct.pack("<I", offset) + pixels)
+
+    def answer(self):
+        """-> touches as (state, x, y), states as in touch()"""
+        for p, d in self.link.packets(3):
+            if p == 0xF9 and len(d) >= 2 and len(d) == 2 + 6 * d[1]:
+                if d[0] != 1:
+                    sys.exit("the nuvi refused the picture: the touch calibration is open")
+                return list(struct.iter_unpack("<3H", d[2:]))
+            if p in (0xF9, 0xFF):    # answers of older patches and of stock
+                sys.exit("this firmware cannot be used as a display (needs the patch 'display')")
+        sys.exit("no answer to the picture")
+
+    def draw(self, im):
+        """Send what changed since the last call. Returns the touches since then."""
+        new = rgb565(im)
+        todo = [i for i in range(0, len(new), self.PIECE) if new[i:i + self.PIECE] != self.old[i:i + self.PIECE]]
+        touches, waiting = [], 0
+        for i in todo or [len(new)]:             # an empty piece at the end asks for touches only
+            self.send(i, new[i:i + self.PIECE])
+            waiting += 1
+            if waiting == 4:                     # a few at a time, the nuvi drops packets when its queue is full
+                touches += self.answer()
+                waiting -= 1
+        for _ in range(waiting):
+            touches += self.answer()
+        self.old = new
+        return touches
+
+
+def show(link, path):
+    from PIL import Image, ImageOps
+    im = ImageOps.pad(Image.open(path).convert("RGB"), (320, 240))
+    with Screen(link) as s:
+        try:
+            while not any(state in (2, 3) for state, _, _ in s.draw(im)):
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            pass
+
+
+def desk(link, seconds=0):
+    """Clock, date, load and memory of this PC. A tap on the lower edge or Ctrl-C ends it."""
+    from PIL import Image, ImageDraw, ImageFont
+    big, small = ImageFont.load_default(84), ImageFont.load_default(20)
+    cpu = lambda: [int(x) for x in Path("/proc/stat").read_text().split("\n")[0].split()[1:9]]
+    was, load, end, tick = cpu(), 0, time.time() + seconds, None
+    with Screen(link) as s:
+        try:
+            while not seconds or time.time() < end:
+                if tick != int(time.time()):
+                    tick, now = int(time.time()), cpu()
+                    spent = [b - a for a, b in zip(was, now)]
+                    load, was = 1 - (spent[3] + spent[4]) / (sum(spent) or 1), now
+                    mem = dict(l.split()[:2] for l in Path("/proc/meminfo").read_text().splitlines())
+                    used = 1 - int(mem["MemAvailable:"]) / int(mem["MemTotal:"])
+                    im = Image.new("RGB", (320, 240), (10, 12, 24))
+                    d = ImageDraw.Draw(im)
+                    d.text((160, 62), time.strftime("%H:%M"), (255, 255, 255), big, "mm")
+                    d.text((160, 118), time.strftime("%A, %d %B"), (150, 170, 200), small, "mm")
+                    for y, name, part in ((146, "CPU", load), (176, "RAM", used)):
+                        d.text((16, y), name, (150, 170, 200), small)
+                        d.rectangle((70, y + 4, 304, y + 20), (32, 38, 60))
+                        d.rectangle((70, y + 4, 70 + round(234 * max(0, min(1, part))), y + 20), (255, 140, 40))
+                    d.text((160, 224), "tap here for the menus", (90, 100, 130), small, "mm")
+                if any(state in (2, 3) and y >= 205 for state, _, y in s.draw(im)):
+                    break
+                time.sleep(0.05)
+        except KeyboardInterrupt:
+            pass
 
 
 def bright(link, percent):
@@ -364,6 +463,30 @@ def test():
     two = b"\5\0\xfe\1\x08\0\0\0" + b"006-B0660-00\0" * 2 + b"Boot\0" + b"\x0a\0\0\0\1\0\0\0***\0???\0Missing\0"
     assert software(two) == [(5, 510, 8, "006-B0660-00", "006-B0660-00", "Boot"), (10, 0, 1, "***", "???", "Missing")]
     assert software(two[:-3])[1:] == [] and software(b"") == []
+    from PIL import Image
+    im = Image.new("RGB", (320, 240))
+    im.putpixel((0, 0), (255, 0, 0)), im.putpixel((1, 0), (0, 255, 0)), im.putpixel((2, 0), (8, 0, 255))
+    assert rgb565(im)[:8] == struct.pack("<4H", 0xF800, 0x07E0, 0x081F, 0) and len(rgb565(im)) == 153600
+    class Nuvi:                                            # keeps the screen like the firmware does
+        screen, waiting, sizes = bytearray(b"\1" * 153600), 0, []
+        def send(self, pid, data):
+            offset, pixels = struct.unpack_from("<I", data, 4)[0], data[8:]
+            assert pid == 0xF9 and data[:4] == b"SCRN" and len(data) + 12 <= 4096 and (len(data) + 12) % 64
+            if offset != 0xFFFFFFFF:
+                self.screen[offset:offset + len(pixels)] = pixels
+            self.waiting += 1
+            self.sizes.append(len(pixels))
+            assert self.waiting <= 4
+        def packets(self, seconds):
+            self.waiting -= 1
+            yield 0xF9, b"\1\1" + struct.pack("<3H", 2, 5, 6)
+    n = Nuvi()
+    with Screen(n) as s:
+        assert s.draw(im) == [(2, 5, 6)] * 75 and n.screen == rgb565(im)
+        im.putpixel((319, 239), (255, 255, 255))
+        n.sizes.clear()
+        assert s.draw(im) == s.draw(im) == [(2, 5, 6)] and n.screen == rgb565(im) and n.sizes == [2048, 0]
+    assert n.sizes == [2048, 0, 0] and n.waiting == 0
     d = struct.pack("<4fHd2d3ffhI", 0, 5, 0, 0, 3, 0, math.radians(10), math.radians(20), 3, 4, 0, 0, 0, 0)
     assert len(d) == 64 and position(d).startswith("3D  10.000000 20.000000  +-5 m  18.0 km/h")
     pixels = struct.pack("<8H", 0xF800, 0x07E0, 0x001F, 0, 0, 0, 0, 0xF800)     # 3x2, stride 8
@@ -470,6 +593,12 @@ def main(a):
     elif cmd == "tap" and len(a) in (3, 4):
         with Link() as l:
             tap(l, *map(int, a[1:3]), float(a[3]) if len(a) > 3 else 0)
+    elif cmd == "show" and len(a) == 2:
+        with Link() as l:
+            show(l, a[1])
+    elif cmd == "desk" and len(a) <= 2:
+        with Link() as l:
+            desk(l, float(a[1]) if len(a) > 1 else 0)
     elif cmd == "menu" and a[1:] in (["on"], ["off"]):
         with Link() as l:
             mode = set_mode(l, 3 if a[1] == "on" else 0)

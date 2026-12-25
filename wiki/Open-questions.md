@@ -5,7 +5,7 @@
 - Does the year fix work with a real GPS fix?
 - Why does the start after a boot block flash hang at `LOADER LOADING...`? Turning it off over USB helps, but the cause is
   unknown.
-- Why was the clock 632 seconds ahead after a flash?
+- Why is the clock wrong after some flashes? It was 632 seconds ahead once and 853 seconds behind another time, at normal speed.
 - Is the bootloader region 5 or 8?
 - How can region 41, the settings, be backed up? LOADER refuses.
 - Which sensor channel is which? How is the battery measured?
@@ -17,7 +17,7 @@
 | Idea | What we know |
 |---|---|
 | Faster start | the patch `fast` saves 2 seconds. 16 of the remaining 20 pass before USB comes up. See [Startup](Startup.md) |
-| Do not set the clock without a GPS fix | the call is at `0x100d408e`. See [Clock and GPS](Clock-and-GPS.md) |
+| Do not set the clock without a GPS fix | the patch `clock` runs, but its effect and its start time need more tests. See [Clock and GPS](Clock-and-GPS.md) |
 | Send and read favorites and routes over USB | the commands answer. Our unit had 0 records, so the format is unchecked |
 | Read files without storage mode | packet `0x59` reads files from the map region by name |
 | Map speed test | a debug flag seems to record drawing time |
@@ -28,6 +28,6 @@
 
 - **Own programs on the nüvi**, for example a small JavaScript engine such as PocketJS. There is about 1.5 MB of free RAM
   and a heap of 8 MB. Loading code from the drive is unsolved.
-- **New pages.** The page framework is understood well enough to add a row and open an existing page. A page of our own has
-  not been built.
+- **New pages.** The page framework is understood well enough to add a row and open an existing page. A page that runs on the
+  nüvi alone has not been built. With the patch `display` the PC draws the page instead.
 - **Repairs.** The battery of our unit is old and nearly dead, which made several tests harder.

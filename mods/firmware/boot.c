@@ -108,9 +108,87 @@ struct packet {
     char sender[];
 };
 
+#ifdef DISPLAY
+/* The PC as the owner of the screen. It writes pixels into the buffer that is shown. The menus keep drawing into the
+other one, but are not shown until the PC lets go or stays silent for 3 s. Touches wait here until the PC's next packet. */
+#define SCRN      0x4e524353 /* "SCRN" */
+#define BUFFERS   ((char *const *)0x103c4070) /* [0] and [5] */
+#define DRAWN     (*(char *volatile *)0x10932c60) /* the buffer that the menus draw into */
+#define SHOW      ((void (*)(void *, void *))0x100df1d3)
+#define COPY      ((void (*)(void *, const void *, unsigned))0x10228538)
+#define POST_PAGE ((void (*)(void *, int))0x100770fb)
+#define PAGE      (*(char *volatile *)0x1082bf30)
+enum { SCREEN = 320 * 240 * 2, HELD = 8 };
+struct pc {
+    unsigned magic, last, in, out;
+    u16 touch[HELD][3];
+};
+#define PC ((volatile struct pc *)0x11e82000) /* free RAM, see LOG */
+#define SECOND __attribute__((section(".calls"), noinline)) /* the space that the startup log uses in its own build */
+
+SECOND static int pc_owns(void) {
+    return PC->magic == SCRN && TICK() - PC->last < 3000;
+}
+
+static void pc_release(void) {
+    PC->magic = 0;
+    POST_PAGE(PAGE, 0x73); /* draw, so the menus show up again */
+}
+
+/* Replaces the only call that shows what the menus have drawn. */
+void menu_show(void *drawn, void *from) {
+    if (!pc_owns())
+        SHOW(drawn, from);
+}
+
+/* Replaces the calls of the touch panel code. */
+SECOND void panel_touch(int state, const unsigned *raw, const u16 *at) {
+    if (PC->magic != SCRN) {
+        POST_TOUCH(state, raw, at);
+    } else if (!pc_owns()) {
+        if (state == 2 || state == 3) /* the PC is gone: the first tap only brings the menus back */
+            pc_release();
+    } else if (PC->in - PC->out < HELD) {
+        volatile u16 *t = PC->touch[PC->in % HELD];
+        t[0] = state, t[1] = at[0], t[2] = at[1];
+        PC->in++;
+    }
+}
+
+/* "SCRN", u32 offset in the screen, pixels. Offset 0xffffffff lets go. The answer: u8 done, u8 n, n touches. */
+SECOND static void pc_draw(char *sender, const unsigned *data, unsigned length) {
+    u16 answer[1 + 3 * HELD];
+    unsigned offset = data[1], n = 0;
+    answer[0] = 0;
+    length -= 8;
+    if (offset == ~0u) {
+        if (PC->magic == SCRN)
+            pc_release();
+        answer[0] = 1;
+    } else if (offset <= SCREEN && length <= SCREEN - offset && PAGE && *(unsigned *)(PAGE + 8) != 0x100a30db) {
+        if (!pc_owns())
+            PC->in = PC->out = 0;
+        PC->last = TICK();
+        PC->magic = SCRN;
+        COPY(BUFFERS[DRAWN == BUFFERS[0] ? 5 : 0] + offset, data + 2, length);
+        for (; PC->out != PC->in; n++, PC->out++)
+            for (int i = 0; i < 3; i++)
+                answer[1 + 3 * n + i] = PC->touch[PC->out % HELD][i];
+        answer[0] = 1 | n << 8;
+    }
+    SEND(sender, 0xf9, 2 + 6 * n, answer);
+}
+#endif
+
 void usb_touch(char *sender, int id) {
     const struct packet *p = (const struct packet *)(sender - sizeof(struct packet));
     const struct touch *t = p->data;
+#ifdef DISPLAY
+    if (p->length >= 8 && t->magic == SCRN) {
+        pc_draw(sender, (const unsigned *)t, p->length);
+        return;
+    }
+#endif
     if (p->length != 10 || t->magic != 0x43554f54) { /* "TOUC" */
         SEND_PRODUCT(sender, id);
         return;
@@ -131,4 +209,15 @@ int gps_clock(unsigned t) {
         t += 1024 * 7 * 86400;
     return SET_CLOCK(t);
 }
+
+#ifdef CLOCK
+/* The first message of the GPS module after a start. Stock copies its time to the clock without checking for a fix,
+and a module without the right time then sets a wrong date. The startup waits up to 4 s for the flag, so set it either way. */
+void gps_first(unsigned seconds_lo, unsigned seconds_hi, int week, int leap) {
+    if (*(volatile u16 *)0x1092feba >= 3) /* the limit that stock uses for all later messages */
+        ((void (*)(unsigned, unsigned, int, int))0x100d5a0d)(seconds_lo, seconds_hi, week, leap);
+    else
+        *(volatile char *)0x109300f2 = 1;
+}
+#endif
 #endif

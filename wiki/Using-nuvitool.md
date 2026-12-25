@@ -32,6 +32,8 @@ The nüvi is always in one of four modes, and most options need a certain one. `
 | `--gps [SEC]` | live position |
 | `--screenshot [FILE]`, `--splash [FILE]` | the screen or the startup picture as PNG |
 | `--remote` | live screen in a window; click, hold and drag to touch (patch `touch`) |
+| `--show PICTURE` | shows a picture on the nüvi until you tap it (patch `display`) |
+| `--desk [SEC]` | shows the PC's clock, load and memory on the nüvi (patch `display`) |
 | `--tap X Y [SEC]` | touches the screen, 0-319 and 0-239 (patch `touch`) |
 | `--brightness PERCENT` | backlight, 7 to 100. Not stored |
 | `--sound [HZ] [SEC]` | plays a tone, default 470 Hz for 2 s |

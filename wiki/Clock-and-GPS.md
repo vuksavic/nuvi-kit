@@ -20,11 +20,19 @@ stay as they are. That is right until November 2038. In the emulator it passed w
 still waiting for a real GPS fix.
 
 **Wrong date without a fix:** at every start the firmware also copies the time of the GPS module to the clock, fix or not
-(call at `0x100d408e`, from the code). If the module has lost its time, it seems to begin at 2007-04-01 00:00. With the year
-fix that becomes 2026-11-15, which we saw on our unit. `--clock set` corrects it until the next start. A real fix should
-correct the module too (not yet seen).
+(call at `0x100d408e`, from the code). On our unit the module once gave 00:00 at the start of GPS week 397, which is
+2007-04-01 in stock and 2026-11-15 with the year fix. We do not know if that is a default or an old stored week.
+`--clock set` corrects the clock until the next start. A real fix should correct the module too (not yet seen).
 
-Open: after one flash the clock was 632 seconds ahead, at normal speed. It had been right before. We do not know why.
+**Fix in the patch `clock`:** the first message sets the clock only with a fix (type 3 or higher, the limit stock uses for
+all later messages). Without one the clock chip keeps running from the last right time. The startup waits up to 4 seconds
+for the flag at `0x109300f2` (`0x100d3a64`), so the patch sets it in both cases. On our unit the clock stayed right over one
+restart without a fix, but the module had the right time in that run, so the case that the patch is for is only emulated.
+
+The patch also ignores a right time without a fix. After the flash of `display` the clock was 853 seconds behind while the
+module had the right time. `--clock set` corrected it.
+
+Open: after an earlier flash the clock was 632 seconds ahead, at normal speed. It had been right before. We do not know why.
 
 ## Clock format
 

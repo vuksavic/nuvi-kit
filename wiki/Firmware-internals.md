@@ -54,6 +54,19 @@ Every screen is one handler function that switches on an event code.
 | `0x10161d70`, `0x10161df0` | tone on (Hz, duration), off |
 | `0x100782a6` | post a touch |
 
+## Screen
+
+From the code. 320x240 pixels of 16 bits (RGB 5-6-5), 640 bytes per row, in two buffers: `0x11f69fa0` and `0x11fb4fe0` (list at
+`0x103c4070`).
+
+- `0x10932c60` points to the buffer that the menus draw into. The other one is on the screen.
+- `0x100765a6` draws all pages. At `0x100766c8` it calls `0x100df1d2`, which goes on to `0x100df6f4`: show this buffer and
+  draw into the other one from now on.
+- The touch panel code `0x1007831a` calls `0x100782a6` in five places to post a touch.
+
+The patch `display` replaces the call at `0x100766c8` and those five. While the PC draws, the menus go on in the hidden
+buffer and the touches wait for the PC.
+
 ## System modes
 
 The byte at `0x10d3fb16`. 0 is normal, 3 is diagnostics. Only 0 and 1 are saved, so diagnostics should not survive a

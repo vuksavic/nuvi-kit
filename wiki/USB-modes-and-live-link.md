@@ -79,3 +79,24 @@ While the service page is open, the nüvi sends two packets about once a second 
 | `0x28` | two u16: unknown, then VMAX in mV |
 
 `--health` logs them. After you leave diagnostics it can take several seconds until it opens again.
+
+## The nüvi as a display (patch `display`)
+
+Confirmed. A full picture takes 0.36 seconds, 10 changed rows 22 ms. In Python, `live.Screen` does all of this:
+
+```python
+with live.Link() as link, live.Screen(link) as screen:
+    touches = screen.draw(picture)      # a Pillow image; call it at least every 2 seconds
+```
+
+| Packet `0xf9` to the nüvi | Meaning |
+|---|---|
+| `SCRN`, u32 offset, pixels | write pixels at this byte offset. Without pixels it only asks for touches |
+| `SCRN`, `0xffffffff` | give the screen back |
+
+The answer is `0xf9`: u8 done, u8 number of touches (8 at most), then u16 state, x and y for each. States are the same as for
+remote touches. After 3 seconds without a packet the menus come back at their next redraw, or at the first tap. That tap does
+nothing else. Screenshots still show the hidden menus.
+
+**Keep packets under 4,096 bytes, including the 12 bytes of the header.** The receive buffer at `0x10b5ea90` has this size,
+and `0x100fc67c` copies into it without a check.
