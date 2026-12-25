@@ -5,9 +5,8 @@
 - Does the year fix work with a real GPS fix?
 - Why does the start after a boot block flash hang at `LOADER LOADING...`? Turning it off over USB helps, but the cause is
   unknown.
-- Why is the clock wrong after some flashes? It was 632 seconds ahead once and 853 seconds behind another time, at normal speed.
-  Three offsets fit one explanation: after a full power-off the clock goes on from the time when it was last set. Untested, and
-  it does not explain the 632 seconds.
+- Why does the clock chip lose its time when our unit is fully off? The effect is explained in [Clock and GPS](Clock-and-GPS.md).
+  The old battery is one suspect. The clock being 632 seconds ahead once is still unexplained.
 - Is the bootloader region 5 or 8?
 - How can region 41, the settings, be backed up? LOADER refuses.
 - Which sensor channel is which? How is the battery measured?

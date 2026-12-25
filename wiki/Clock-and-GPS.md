@@ -57,3 +57,15 @@ If the live link is not an option, the GPS chip's serial line inside the case is
 ## GPS simulator
 
 System settings has a GPS Simulator switch. Whether a PC can feed positions is an [open question](Open-questions.md).
+
+## Wrong time after a power-off
+
+Every time the clock is set, the firmware also saves that time as setting `0x1012`. At startup `0x100ea32e` compares the clock
+chip with it. The saved time goes into the chip when the chip is unreadable, shows an earlier time, or is more than 9 years ahead.
+
+On our unit the chip loses its time when the nüvi is fully off. The clock then goes on from the last saved time, so it is behind
+by the time since the last setting. Two starts in a row did this, and the saved value read from memory matched to the second. A
+restart without a power-off keeps the right time.
+
+The GPS module kept the right time through the same power-offs, also without a fix. The patch `clock` ignores it until there is a
+fix, so with that patch the clock stays wrong indoors. `nuvitool.py --clock set` corrects it until the next power-off.
