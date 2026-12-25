@@ -11,13 +11,15 @@
 - Which sensor channel is which? How is the battery measured?
 - What are the 121 records of command `0x0f`, and what is region 34 for?
 - Which power switch direction counts for flashing mode?
+- What do the 9 seconds that an SD card with a map adds to the start go to? See [Startup](Startup.md).
+- When does the firmware use its stored list of languages (region `0x56`)? The condition is at `0x1015d034`. Ours always read the files.
 - Does dragging work in the PC display mode (`--desk`)? The code for it is in, but we have not tried it.
 
 ## Not tried yet
 
 | Idea | What we know |
 |---|---|
-| Faster start | the patch `fast` saves 2 seconds. removing language files saves 4 more. See [Startup](Startup.md) |
+| Faster start | the patch `fast` saves 2 seconds. Removing language files saves 4 more. See [Startup](Startup.md) |
 | Send and read favorites and routes over USB | the commands answer. Our unit had 0 records, so the format is unchecked |
 | Read files without storage mode | packet `0x59` reads files from the map region by name |
 | GPS simulator from the PC | the log player reads positions from a file, see [Hidden features](Hidden-features.md). The patch `apps` can open its page |
@@ -25,8 +27,8 @@
 
 ## Bigger
 
-- **More apps.** C programs and [PocketJS](PocketJS.md) apps run, one at a time, while the menus wait. Speed, position and
-  satellites are not available to them yet.
+- **More apps.** C programs and [PocketJS](PocketJS.md) apps run, one at a time, while the menus wait. They can read
+  speed, position and satellites, but we have not checked the values with a real GPS fix yet.
 - **New pages.** The page framework is understood well enough to add a row and open an existing page. A page that runs on the
   nüvi alone has not been built. With the patch `display` the PC draws the page instead.
 - **Repairs.** The battery of our unit is old and nearly dead, which made several tests harder.

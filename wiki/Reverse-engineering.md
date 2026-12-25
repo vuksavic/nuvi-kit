@@ -21,6 +21,27 @@ python3 tools/packets.py scan 0 100                # which USB packets do someth
 4. **Look at the real device** with the live link before you change anything.
 5. **Change one thing**, compare old and new in the emulator, then flash.
 
+## Try a change in RAM first
+
+A change can be tried without flashing, also one that runs at startup. The restart after an eject (`0x100e7d66(0)`, then `0x10233168`)
+only jumps back to `0x10040000` in RAM. It does not read the image from flash again. So a change in RAM stays through that restart and is
+gone once the nüvi is turned off.
+
+1. Write a program for `nuvitool.py --app` that changes the words. It has to compare each old word first and stop if one differs.
+2. The image is write protected. Give the program access to all memory for that moment (CP15 register 3 = `0xffffffff`), then restore it.
+3. Clean and drop the caches: `0x1023278c`, then `0x10232ae0`.
+4. Read the words back with the live link. Then switch to storage mode and release, if the change is in the startup.
+
+A bad change still freezes the nüvi until you turn it off. Ours froze three times that way, always because of a mistake in our code.
+The checksum at the end of the image is not in RAM, so leave it out.
+
+**Unused functions are not always free space.** Code nearby may load its numbers from inside them. We overwrote such numbers at
+`0x101150ac`, and the maps froze the start. `check_room()` in `build_mod.py` looks for loads, jumps and pointers into the space. It reads
+everything as Thumb code, so it reports jumps in ARM code that do not exist. Look at each one before you allow it.
+
+To see what a task does, save the stacks of all tasks every 250 ms. To see where a draw spends its instructions, run it in the
+emulator and fetch each block of RAM from the nüvi when it is first used.
+
 ## Decompiling
 
 - Ghidra: import `stock/firmware.bin` as ARM v5T little-endian, **base address `0x10040000`**. Force Thumb where it finds no
@@ -46,6 +67,9 @@ python3 tools/packets.py scan 0 100                # which USB packets do someth
 | the firmware cannot send positions over USB | it can |
 | `last_id.bin` belongs to `Ldr.bin` | it is the chip ID of the unit |
 | the image is writable, it is in RAM | it is mapped read-only |
+| the start waits 8 s for an SD card | the same with a card. It was the language files |
+| the start waits 8 s for the flash scan | the scan takes 1.6 s. We had divided the whole gap by the number of reads instead of timing one |
+| 17 % fewer instructions make a draw 17 % faster | 10 % |
 
 If no text and no function seems to have a user, check the load address first.
 

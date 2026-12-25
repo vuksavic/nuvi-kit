@@ -35,6 +35,23 @@ Every screen is one handler function that switches on an event code.
 | `0x130` | cable or storage change |
 | `0x147` | camera button |
 
+The menu task takes its events at `0x10076a68` and hands each one to the page at `0x100768e0`. A page opens when the finger leaves
+the screen. On our unit it was visible 56 to 114 ms later, once 259 ms. One draw of a page takes 28 to 45 ms. At rest the main menu
+draws itself again every second.
+
+Most of the work that could be saved in a draw is in two places:
+
+- `0x102340a8(target, bytes, source)` unpacks pictures, at every draw again. In the main menu that is 38 % of the instructions.
+- `0x1022feb0` blends a picture through its mask: picture + mask x target / 128. 28 % in the main menu. A faster version gave the same
+  pixels but saved only 1 to 4 ms per draw. Our unit left USB during its test, and we do not know why. It is not in any patch.
+
+## Tasks
+
+The kernel keeps a record for each task, 35 on our unit. Search RAM for `0xed1a247` (the upper 4 bits vary), it is at +`0x18`. The
+next task is at +0 (`0xffffffff` if it waits), the saved stack pointer at +`0xc`, the priority at +`0x10`. A lower number goes first.
+The saved stack starts with CPSR, the program counter, r4 to r12, sp and lr. `0x102343e8(task, priority)` changes a priority. The menu
+task has `0x5c`, the drive task `0x49`, and `0x67` while it prepares a drive.
+
 ## Useful functions
 
 | Address | Job |
