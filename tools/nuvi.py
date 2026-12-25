@@ -9,7 +9,7 @@
                              .jpg .jpeg  top folder      (cropped and scaled to 320x180, the splash size)
                              .gpx        Garmin/gpx
                              .gpi        Garmin/Poi
-                             .c          Garmin/start.bin, compiled: the program behind Settings > Service
+                             .c          Garmin/start.bin, compiled: the program behind Tools > Game
                                          (needs the apps firmware and clang)
   nuvi.py release          eject both volumes: with our firmware the nuvi restarts to the menu,
                            with stock it turns off

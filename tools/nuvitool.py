@@ -34,6 +34,7 @@ TESTED = {
     "ffc2fbbea8692f81b5e09fa61829dfb8a939ad468c8d66b2e277c19480bd4eb8": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC",
     "fba29ca6f9143adeb18389cac229f4df965c2107d3005ed2e842f2645337041a": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC and from the storage",
     "47db356daba298f8d3d7d820682a539e01777a489db7515ba12b7abdb8e34670": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC and from the storage, faster map",
+    "43f98d048119d91b9e75cb96f418f163107563c9372c54ede29a5bd2d64afd67": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC, faster map, drive recorder and game in Tools",
 }
 SD_SCRIPT = b"rrgn,14,1:/rgn14.bin\nrrgn,41,1:/rgn41.bin\n"     # copies firmware to the card, writes nothing
 STOCK, LDR = ROOT / "stock/firmware.bin", ROOT / "stock/Ldr.bin"     # Garmin's, from the owner's own nuvi
@@ -394,7 +395,7 @@ def parser():
     add("--status", lambda a: files("status"), "storage mode: firmware, free space, contents", **yes)
     add("--ls", lambda a: files("ls", *a.ls), "storage mode: list a folder", nargs="*", metavar="FOLDER")
     add("--pull", lambda a: files("pull"), "storage mode: copy screenshots, tracks and logs to pulls/", **yes)
-    add("--push", lambda a: files("push", *a.push), "storage mode: add .srf, .jpg, .gpx or .gpi files, or a .c program for the Service row; never replaces", nargs="+", metavar="FILE")
+    add("--push", lambda a: files("push", *a.push), "storage mode: add .srf, .jpg, .gpx or .gpi files, or a .c program for Tools > Game; never replaces", nargs="+", metavar="FILE")
     add("--release", lambda a: files("release"), "storage mode: eject", **yes)
     add("--check-image", lambda a: print(check_image(a.check_image)), "check a firmware file without flashing", metavar="FILE")
     add("--flash", flash, "write FILE to the main firmware region (14)", metavar="FILE")

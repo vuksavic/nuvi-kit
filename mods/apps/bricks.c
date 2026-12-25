@@ -81,5 +81,5 @@ int app(int seconds, int alone, int c, int d) {
     }
 end:
     leave_screen();
-    return score == 1 ? 0 : score; /* 1 would open the service menu, when the game was started from the Service row */
+    return score;
 }

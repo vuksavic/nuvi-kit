@@ -89,16 +89,10 @@ int settings_list(const u16 **label, void *const **page) {
     return n + 1;
 }
 
-#ifdef APPS
-static int start_file(void);
-#else
-#define start_file() 1
-#endif
-
 void settings_open(int how, void *page, int arg) {
     if (page)
         OPEN_PAGE(how, page, arg);
-    else if (start_file())
+    else
         SET_MODE(3); /* what the 5 s hold on the main menu does */
 }
 
@@ -224,19 +218,6 @@ SECOND void ui_step(int state) {
         }
     }
     UI_STEP(state);
-}
-
-/* The Service row runs a program from the internal storage, if there is one. The menus keep working when it is missing or
-returns 1: then the service menu opens as usual. This already runs in the task of the pages. */
-static const u16 start_path[] __attribute__((section(".calls.path"))) = L"0:/Garmin/start.bin";
-
-static int start_file(void) {
-    void *file;
-    if (((int (*)(const u16 *, int, void **))0x100c60c7)(start_path, 1, &file))
-        return 1;
-    int size = ((int (*)(void *, void *, int))0x100c5f95)(file, PROGRAM, PROGRAM_SIZE);
-    ((void (*)(void *))0x100c5f35)(file);
-    return size <= 0 || start((void *)(PROGRAM + 1), (const unsigned *)0x1023de78) == 1; /* 16 zero bytes: no arguments */
 }
 
 static int app_packet(char *sender, const unsigned *data, unsigned length) {

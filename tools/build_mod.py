@@ -12,7 +12,8 @@ Usage: build_mod.py [delay_ms] [out.bin]     (default: 1500 pulls/firmware_log.b
 Neither changes anything that runs at startup. "fast" is "touch" without the fixed waits of the startup page.
 "clock" is "fast", and without a fix the GPS module can only set the clock forward.
 "display" is "clock", and the PC can take over the screen and the touches.
-"apps" is "display", and the PC can load programs into RAM, run them and read memory. It also fills backgrounds faster.
+"apps" is "display", and the PC can load programs into RAM, run them and read memory. It also fills backgrounds faster
+and adds "Drive Recorder" and "Game" to the Tools menu.
 
 Mod 1: boot WARNING screen auto-dismiss timeout, stock 10000 ms.
 Handler 0x100a738e: if (tick_ms() - page->t0 > TIMEOUT) advance();
@@ -47,7 +48,11 @@ START_LINK, BEFORE_RESTART, RESTART_STORAGE = 0x100ED048, 0x100D9DF6, 0x100ED008
 NOP = b"\0\x1c"               # adds r0, r0, #0
 NEW_CODE, MARKER = 0x10114658, b"STOR"
 C_CODE, C_TABLE = (0x101F40E8, 0x101F438C), (0x101F4394, 0x101F461A)    # start, end of the free space
-FILL_CODE, STOCK_FILL, FILL_CALL = (0x10152830, 0x10152950), 0x10231508, 0x101B0AAE    # free space, stock function, its call
+FILL_CODE, STOCK_FILL = (0x10152830, 0x10152950), 0x10231508        # mods/firmware/fill.c: free space, stock function
+FILL_CALLS = ((0x101B0AAE, STOCK_FILL, "fill"),)
+TOOLS_CODE, TOOLS_TAP = (0x1019A9A0, 0x1019AC3C), 0x100a3fb0            # mods/firmware/tools.c: free space, call of the tap handler
+TOOLS_CALLS = ((0x100A3F0A, 0x100A3DB8, "tools_build"), (0x100A3CE0, 0x100A3BEE, "tools_show"),
+               (0x100A3D0A, 0x100A3BEE, "tools_show"), (0x100A3CA6, 0x10070784, "tools_hit"))
 CALLS, LOG = 50, 0x11E80000            # LOG: free RAM, see boot.c
 SCRATCH = 0x11E04000                  # free memory in the emulator
 RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
@@ -72,7 +77,7 @@ TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warni
           "fast": "touch without the fixed waits at startup, about 2 seconds faster",
           "clock": "fast, and without a fix the GPS module can only set the clock forward, so its wrong dates are ignored",
           "display": "clock, and the PC can use the screen as a touch display",
-          "apps": "display, faster map, and the PC can run programs and open every page, for developers",
+          "apps": "display, faster map, drive recorder and game in Tools, and the PC can run programs and open every page, for developers",
           "log": "row plus a startup log on the screen, never tried on a device"}
 
 
@@ -248,20 +253,25 @@ def build_display():
     return bytes(fw), size
 
 
-def add_fill(fw):
-    """mods/firmware/fill.c in place of 0x1015282e, a function without calls, pointers or jumps to it"""
+def add_file(fw, name, room, calls):
+    """Compile mods/firmware/NAME into an unused function (without calls, pointers or jumps to it) and turn calls to it.
+    calls: (address of the call, the stock function that it calls, our function)"""
     with tempfile.TemporaryDirectory() as d:
-        o, elf, out = (Path(d) / n for n in ("x.o", "x.elf", "x.bin"))
-        for c in (["clang", "--target=armv5te-none-eabi", "-mthumb", "-Oz", "-ffreestanding", "-fno-builtin", "-Wall", "-Werror", "-c",
-                   ROOT / "mods/firmware/fill.c", "-o", o], ["ld.lld", "-e", "fill", f"-Ttext={FILL_CODE[0]:#x}", o, "-o", elf],
+        o, elf, out, ld = (Path(d) / n for n in ("x.o", "x.elf", "x.bin", "x.ld"))
+        ld.write_text(f"SECTIONS {{ .text {room[0]:#x} : {{ *(.text* .rodata*) }} /DISCARD/ : {{ *(.ARM.* .comment .note*) }} }}")
+        for c in (["clang", "--target=armv5te-none-eabi", "-mthumb", "-Oz", "-ffreestanding", "-fno-builtin", "-fshort-wchar", "-Wall",
+                   "-Werror", "-c", ROOT / "mods/firmware" / name, "-o", o], ["ld.lld", "-e", "0", "-T", ld, o, "-o", elf],
                   ["llvm-objcopy", "-O", "binary", "-j", ".text", elf, out]):
             subprocess.run([str(x) for x in c], check=True)
         code = out.read_bytes()
-    assert len(code) <= FILL_CODE[1] - FILL_CODE[0], len(code)
-    at = FILL_CODE[0] - BASE
-    assert fw[at - 4:at - 2].hex() == "f8bd", "the function before it must end with a return"
+        names = subprocess.run(["llvm-nm", str(elf)], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()
+        syms = {l.split()[2]: int(l.split()[0], 16) & ~1 for l in names}
+    assert len(code) <= room[1] - room[0], (name, len(code))
+    at = room[0] - BASE
+    assert fw[at:at + len(code)] == image("stock")[at:at + len(code)], "still the unused function"
     fw[at:at + len(code)] = code
-    patch(fw, FILL_CALL - BASE, bl(FILL_CALL, STOCK_FILL), bl(FILL_CALL, FILL_CODE[0]))
+    for site, stock, ours in calls:
+        patch(fw, site - BASE, bl(site, stock), bl(site, syms[ours]))
 
 
 def check_fill(stock, fw):
@@ -307,7 +317,8 @@ def build_apps():
     fw = bytearray(image("display"))
     parts = dict(row=True, touch=True, clock=True, display=True)
     size = replace_code(fw, compile_c(**parts), compile_c(**parts, apps=True))
-    add_fill(fw)
+    add_file(fw, "fill.c", FILL_CODE, FILL_CALLS)
+    add_file(fw, "tools.c", TOOLS_CODE, TOOLS_CALLS)
     fw[-1] = (fw[-1] - sum(fw)) & 0xFF
     return bytes(fw), size
 
@@ -410,33 +421,66 @@ def check_apps(fw):
         assert packet(0, other)[0] == []                                 # the stock answer
 
 
-def check_start_file(fw):
-    """The Service row: a program from the storage runs once, everything else ends in the service menu."""
-    program, mode, clean, forget, post = 0x11651000, 0x1015EB8A, 0x1023278C, 0x10232AE0, 0x100770FA
-    opened, read, close = 0x100C60C6, 0x100C5F94, 0x100C5F34
+def check_tools(stock, fw):
+    """The Tools menu: the 7 stock entries stay as they are, ours follow, and each tap opens the right thing."""
+    page, data, flags, program = 0x11E06000, 0x11E05000, 0x11E07000, 0x11651000
+    opened, read, close, draw, go = 0x100C60C6, 0x100C5F94, 0x100C5F34, 0x100770FA, 0x10076D50
+    ram = {}
 
-    def tap(missing=0, size=2040, result=0):
-        got = []
+    def run(image, at, missing, button=0xFF, special=0, size=2040):
+        """one call from the page's event handler -> what it called. The page keeps its memory between the calls."""
+        ram.update({page + 0x42: button, data + 0x40: special, data + 0x41: 0})
         def seen(uc, addr, r):
             if addr == opened:
-                name = bytes(uc.mem_read(r[0], 64)).decode("utf-16le").split("\0")[0]
-                assert (name, r[1]) == ("0:/Garmin/start.bin", 1)
-                uc.mem_write(r[2], struct.pack("<I", 0x11E07000))
+                assert (bytes(uc.mem_read(r[0], 40)).decode("utf-16le"), r[1]) == ("0:/Garmin/start.bin\0", 1)
+                uc.mem_write(r[2], struct.pack("<I", 0x11E07100))
             elif addr == read:
-                assert r[:3] == (0x11E07000, program, 0x2FF000)
+                assert r[:3] == (0x11E07100, program, 0x2FF000)
             elif addr == close:
-                assert r[0] == 0x11E07000
+                assert r[0] == 0x11E07100
             elif addr == program:
-                assert r[:4] == (0, 0, 0, 0), "a program from the storage gets no arguments"
-            got.append(addr if addr != mode else (mode, r[0]))
-        emulate(fw, 0x10098364, 0x10098368, regs=(0, 0, 0), seen=seen, stubs={opened: missing, read: size, close: 0, clean: 0,
-                forget: 0, post: 0, mode: 0, program: result})
-        return got
-    service = [(mode, 3)]
-    assert tap(missing=4) == [opened] + service
-    assert tap(size=0) == tap(size=-1) == [opened, read, close] + service
-    assert tap() == [opened, read, close, clean, forget, program, post]
-    assert tap(result=1) == [opened, read, close, clean, forget, program, post] + service
+                assert r[:4] == (0, 0, 0, 0)
+        calls, uc = emulate(image, at, at + 4, bytes_at=ram, seen=seen, stubs={opened: missing, read: size, close: 0, draw: 0, go: 0,
+                            0x10076720: 0, 0x10070784: 4, 0x1023278C: 0, 0x10232AE0: 0, program: 0})
+        for a, n in ((page, 0x60), (data, 0x90), (flags, 8)):
+            ram.update({a + i: x for i, x in enumerate(uc.mem_read(a, n))})
+        text = lambda p: bytes(uc.mem_read(p, 40)).decode("utf-16le").split("\0")[0]
+        shown = []
+        for i in range(4):
+            p, name, icon, _, own = struct.unpack("<IHHBB", uc.mem_read(data + 12 * i, 10))
+            shown.append((text(p) if own else name, icon, uc.mem_read(flags + i, 1)[0]))
+        return [(a, r[1]) if a == go else a for a, r in calls if a not in (0x10070784, 0x10076720)], shown
+
+    def fresh():
+        ram.clear()
+        ram.update({a + i: 0 for a, n in ((page, 0x60), (data, 0x90), (flags, 8)) for i in range(n)})
+        for a, v in ((0x1082BF30, page), (page + 0xC, data), (page + 0x2C, flags)):
+            ram.update({a + i: x for i, x in enumerate(struct.pack("<I", v))})
+
+    build, tap = 0x100A3F0A, TOOLS_TAP
+    recorder, game, empty = ("Drive Recorder", 337, 3), ("Game", 330, 3), (0xFFFF, 0xFFFF, 0)
+    fresh()
+    want = [run(stock, build, 1)[1], run(stock, tap, 1, 4, 2)[1]]           # stock: the first page, and scrolled down
+    clock = want[1][2]
+    for missing in (0, 4):
+        fresh()
+        assert run(fw, build, missing)[1] == want[0]
+        pages = [run(fw, tap, missing, 4, 2)[1] for _ in range(3)]          # scrolling down stops at the end
+        assert pages[0] == want[1][:3] + [recorder]
+        assert pages[1] == pages[2] == (pages[0] if missing else [clock, recorder, game, empty])
+        first = 1 if missing == 0 else 3
+        assert run(fw, tap, missing, first)[0] == [(go, 0x1008C899)]
+        if missing == 0:
+            assert run(fw, tap, 0, 2)[0] == [opened, read, close, 0x1023278C, 0x10232AE0, program, draw]
+            assert run(fw, tap, 0, 2, size=0)[0] == [opened, read, close, draw] and run(fw, tap, 4, 2)[0] == [opened]
+            assert run(fw, tap, 0, 3)[0] == []
+        ups = [run(fw, tap, missing, 4, 1)[1] for _ in range(2)]
+        assert ups[-1] == want[0]                                           # and back up: no trace of our entries
+        for i in range(4):
+            fresh(), run(stock, build, 1)
+            a = run(stock, tap, 1, i)[0]
+            fresh(), run(fw, build, missing)
+            assert run(fw, tap, missing, i)[0] == a and len(a) == 1
 
 
 def check_first(stock, fw):
@@ -758,8 +802,9 @@ if __name__ == "__main__":
                             *(range(STEP_TABLE - BASE, STEP_TABLE - BASE + 20) if fast else ()),
                             *(range(C_TABLE[0] - BASE, C_TABLE[1] - BASE) if display else ()),
                             *(i for at in (MENU_SHOW, *PANEL_TOUCH) for i in range(at - BASE, at - BASE + 4) if display),
-                            *((*range(UI_LOOP - BASE, UI_LOOP - BASE + 4), *range(FILL_CALL - BASE, FILL_CALL - BASE + 4),
-                           *range(FILL_CODE[0] - BASE, FILL_CODE[1] - BASE)) if apps else ())}
+                            *((*range(UI_LOOP - BASE, UI_LOOP - BASE + 4), *range(FILL_CODE[0] - BASE, FILL_CODE[1] - BASE),
+                           *range(TOOLS_CODE[0] - BASE, TOOLS_CODE[1] - BASE),
+                           *(i for c in FILL_CALLS + TOOLS_CALLS for i in range(c[0] - BASE, c[0] - BASE + 4))) if apps else ())}
         print(f"row build: {size} B of new code, {len(changed)} bytes differ from the patch verbose")
     else:
         fw = build(ms)
@@ -786,7 +831,8 @@ if __name__ == "__main__":
         print("touches from the PC reach the event queue, refused on the calibration page;\na GPS fix sets the right year")
     if apps:
         check_apps(fw)
-        check_start_file(fw)
+        check_tools(stock, fw)
+        print("the Tools menu has a drive recorder, and a game if one is stored")
         print("programs from the PC run once in the page task")
         check_fill(stock, fw)
         print("the faster fill leaves the same pixels as the stock one")

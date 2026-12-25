@@ -106,7 +106,7 @@ Garmin USB packets, application layer (type `0x14`):
 |---|---|---|
 | `0x4b` RgnStart | u16 region | erases and opens the region |
 | `0x4a` RgnStatus | u16 | answer, `00 00` is good |
-| `0x24` RgnData | u32 offset, then bytes | 512 bytes per packet work, about 175 kB/s |
+| `0x24` RgnData | u32 offset, then bytes | 512 bytes per packet work, about 165 kB/s. 2,048 worked too, at twice the speed (one flash, read back and compared) |
 | `0x2d` RgnCmplt | u16 region | finished |
 | `0x3a9` RgnProgress | | may appear |
 | `0x0a` with u16 `8` | | turn off |

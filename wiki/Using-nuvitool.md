@@ -50,7 +50,7 @@ The nüvi is always in one of four modes, and most options need a certain one. `
 |---|---|
 | `--status`, `--ls [FOLDER]` | look around, read-only |
 | `--pull` | copies screenshots (as PNG), tracks and logs to `pulls/` |
-| `--push FILE...` | adds `.srf`, `.jpg`, `.gpx` or `.gpi`, or a `.c` program for the Service row. Never replaces a file, refuses everything else |
+| `--push FILE...` | adds `.srf`, `.jpg`, `.gpx` or `.gpi`, or a `.c` program for Tools > Game. Never replaces a file, refuses everything else |
 | `--release` | ejects. With our firmware and the cable in, the nüvi returns to its menu. Stock turns off |
 
 ## Firmware

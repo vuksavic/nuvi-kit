@@ -128,15 +128,14 @@ a game our nüvi stopped with "RTL Trap", error `6E5D8009`, and needed the power
 
 ### Start a program without the PC
 
-The Service row in Settings runs `Garmin/start.bin` from the internal storage. Without that file, the service menu opens as
-before. Confirmed on our unit with the game.
+**Tools > Game** runs `Garmin/start.bin` from the internal storage. The entry appears only if that file exists. It is the last
+one, behind the down arrow.
 
 1. Switch to storage mode: `nuvitool.py --storage`
 2. Copy the program: `nuvitool.py --push mods/apps/bricks.c`. This compiles it and stores it as `Garmin/start.bin`.
 3. Restart to the menu: `nuvitool.py --release`
 
-`--push` never replaces a file. Delete the old `start.bin` first if you want another program.
+`--push` never replaces a file. Delete the old `start.bin` first if you want another program. The program gets four zeros as
+arguments. Nothing runs at startup, so a broken program cannot keep the nüvi from starting.
 
-The program gets four zeros as arguments. If it returns 1, the service menu opens afterwards. With a program stored, the
-service menu also still opens by holding the main menu for 5 seconds. Nothing runs at startup, so a broken program cannot keep
-the nüvi from starting.
+**Tools > Drive Recorder** opens the hidden page "Logging Control", see [Hidden features](Hidden-features.md).
