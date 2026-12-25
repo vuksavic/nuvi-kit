@@ -395,7 +395,7 @@ def parser():
     add("--status", lambda a: files("status"), "storage mode: firmware, free space, contents", **yes)
     add("--ls", lambda a: files("ls", *a.ls), "storage mode: list a folder", nargs="*", metavar="FOLDER")
     add("--pull", lambda a: files("pull"), "storage mode: copy screenshots, tracks and logs to pulls/", **yes)
-    add("--push", lambda a: files("push", *a.push), "storage mode: add .srf, .jpg, .gpx or .gpi files, or a .c program for Tools > Game; never replaces", nargs="+", metavar="FILE")
+    add("--push", lambda a: files("push", *a.push), "storage mode: add .srf, .jpg, .gpx or .gpi files, or a .c program for the Tools menu; never replaces", nargs="+", metavar="FILE")
     add("--release", lambda a: files("release"), "storage mode: eject", **yes)
     add("--check-image", lambda a: print(check_image(a.check_image)), "check a firmware file without flashing", metavar="FILE")
     add("--flash", flash, "write FILE to the main firmware region (14)", metavar="FILE")

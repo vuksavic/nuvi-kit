@@ -12,7 +12,7 @@ result. `nuvitool.py --patch` checks both, so a wrong base or a damaged patch ca
 | `fast` | touch, without the fixed waits of the startup page | runs on our unit, about 2 seconds faster |
 | `clock` | fast, and without a fix the GPS module can only set the clock forward | confirmed on our unit as part of `apps` |
 | `display` | clock, and the PC can use the nüvi as a touch display | picture and touch confirmed on our unit, with the older `clock` |
-| `apps` | display, and the PC can run programs, open every page and read memory. The Tools menu gets a drive recorder and starts a program from the storage. The map draws faster. For developers | confirmed on our unit: programs from the PC and from the storage, memory reading, two hidden pages, faster map |
+| `apps` | display, and the PC can run programs, open every page and read memory. The Tools menu gets a drive recorder and lists your programs on the storage and the SD card. The satellite page has no time limit. The map draws faster. For developers | confirmed on our unit: programs from the PC and from the storage, memory reading, two hidden pages, faster map |
 | `log` | row, with a startup log on the screen | **emulated only, never flashed** |
 
 Each one is complete and made for the stock image. You do not stack them.

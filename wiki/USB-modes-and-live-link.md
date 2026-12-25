@@ -123,19 +123,22 @@ programs that you have read. The program itself is gone after a restart. While i
 - `next_touch()` returns the waiting touches. The panel code reports one movement and then waits until the menus ask for the
   next (`0x100781e0` sets the byte `0x10836401`). `next_touch()` sets that byte, because the menus stand still.
 
+`mods/apps/nuvi.h` also has the clock and the GPS: speed, heading, elevation, position and the number of satellites received.
+
 **No screenshot while a program runs.** The screenshot takes a lock that the task of the menus needs. After two requests during
 a game our nüvi stopped with "RTL Trap", error `6E5D8009`, and needed the power switch. `nuvitool.py` now refuses.
 
 ### Start a program without the PC
 
-**Tools > Game** runs `Garmin/start.bin` from the internal storage. The entry appears only if that file exists. It is the last
-one, behind the down arrow.
+The Tools menu lists the `.bin` files in `Garmin/Apps` after its own entries, behind the down arrow. It looks on the internal
+storage first and then on the SD card, and stops at 16. The file name without `.bin` is the name in the menu, up to 19 characters.
 
 1. Switch to storage mode: `nuvitool.py --storage`
-2. Copy the program: `nuvitool.py --push mods/apps/bricks.c`. This compiles it and stores it as `Garmin/start.bin`.
+2. Copy a program: `nuvitool.py --push mods/apps/bricks.c`. This compiles it and stores it as `Garmin/Apps/Bricks.bin`.
 3. Restart to the menu: `nuvitool.py --release`
 
-`--push` never replaces a file. Delete the old `start.bin` first if you want another program. The program gets four zeros as
-arguments. Nothing runs at startup, so a broken program cannot keep the nüvi from starting.
+For the SD card, put the same `.bin` files into `Garmin/Apps` on the card with the PC. `--push` never replaces a file. Delete the
+old one first if you have a new version. The program gets four zeros as arguments. Nothing runs at startup, so a broken program
+cannot keep the nüvi from starting.
 
 **Tools > Drive Recorder** opens the hidden page "Logging Control", see [Hidden features](Hidden-features.md).

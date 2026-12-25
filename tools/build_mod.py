@@ -13,7 +13,7 @@ Neither changes anything that runs at startup. "fast" is "touch" without the fix
 "clock" is "fast", and without a fix the GPS module can only set the clock forward.
 "display" is "clock", and the PC can take over the screen and the touches.
 "apps" is "display", and the PC can load programs into RAM, run them and read memory. It also fills backgrounds faster
-and adds "Drive Recorder" and "Game" to the Tools menu.
+and adds "Drive Recorder" and the programs in Garmin/Apps to the Tools menu.
 
 Mod 1: boot WARNING screen auto-dismiss timeout, stock 10000 ms.
 Handler 0x100a738e: if (tick_ms() - page->t0 > TIMEOUT) advance();
@@ -50,9 +50,10 @@ NEW_CODE, MARKER = 0x10114658, b"STOR"
 C_CODE, C_TABLE = (0x101F40E8, 0x101F438C), (0x101F4394, 0x101F461A)    # start, end of the free space
 FILL_CODE, STOCK_FILL = (0x10152830, 0x10152950), 0x10231508        # mods/firmware/fill.c: free space, stock function
 FILL_CALLS = ((0x101B0AAE, STOCK_FILL, "fill"),)
-TOOLS_CODE, TOOLS_TAP = (0x1019A9A0, 0x1019AC3C), 0x100a3fb0            # mods/firmware/tools.c: free space, call of the tap handler
+TOOLS_CODE, TOOLS_TAP = (0x1019A8B8, 0x1019AC3C), 0x100a3fb0            # mods/firmware/tools.c: free space, call of the tap handler
 TOOLS_CALLS = ((0x100A3F0A, 0x100A3DB8, "tools_build"), (0x100A3CE0, 0x100A3BEE, "tools_show"),
                (0x100A3D0A, 0x100A3BEE, "tools_show"), (0x100A3CA6, 0x10070784, "tools_hit"))
+WEEK = 0x1015D9D2                     # after 7 days the firmware deletes dev_config.xml, which turns on the satellite page
 CALLS, LOG = 50, 0x11E80000            # LOG: free RAM, see boot.c
 SCRATCH = 0x11E04000                  # free memory in the emulator
 RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
@@ -77,7 +78,7 @@ TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warni
           "fast": "touch without the fixed waits at startup, about 2 seconds faster",
           "clock": "fast, and without a fix the GPS module can only set the clock forward, so its wrong dates are ignored",
           "display": "clock, and the PC can use the screen as a touch display",
-          "apps": "display, faster map, drive recorder and game in Tools, and the PC can run programs and open every page, for developers",
+          "apps": "display, faster map, drive recorder and your programs in Tools, satellite page without the 7 days, and the PC can run programs and open every page, for developers",
           "log": "row plus a startup log on the screen, never tried on a device"}
 
 
@@ -319,6 +320,7 @@ def build_apps():
     size = replace_code(fw, compile_c(**parts), compile_c(**parts, apps=True))
     add_file(fw, "fill.c", FILL_CODE, FILL_CALLS)
     add_file(fw, "tools.c", TOOLS_CODE, TOOLS_CALLS)
+    patch(fw, WEEK - BASE, b"\x23\xd2", b"\x23\xe0")    # bhs to b: the time is never up
     fw[-1] = (fw[-1] - sum(fw)) & 0xFF
     return bytes(fw), size
 
@@ -421,18 +423,63 @@ def check_apps(fw):
         assert packet(0, other)[0] == []                                 # the stock answer
 
 
+def check_week(stock, fw):
+    """Stock deletes dev_config.xml when its time is up. Ours goes on like stock does before that."""
+    from unicorn import UcError
+
+    def path(image, end, now):
+        sp = 0x11E02F00
+        ram = {a + i: x for a, v in ((0x11E05000, end), (sp + 0x20C, 0x11E05000), (sp + 0x208, now)) for i, x in enumerate(struct.pack("<I", v))}
+        for at, answer in ((0x1015DA1C, "keeps it"), (WEEK + 2, "deletes it")):      # the two ways out of the branch
+            try:
+                emulate(image, WEEK - 8, at, r4=1, bytes_at=ram, stubs={0x10179950: 0})
+                return answer
+            except (AssertionError, UcError):        # went the other way
+                pass
+    assert [path(stock, 5, now) for now in (4, 5, 6)] == ["keeps it", "keeps it", "deletes it"]
+    assert [path(fw, 5, now) for now in (4, 5, 6)] == ["keeps it"] * 3
+
+
 def check_tools(stock, fw):
     """The Tools menu: the 7 stock entries stay as they are, ours follow, and each tap opens the right thing."""
-    page, data, flags, program = 0x11E06000, 0x11E05000, 0x11E07000, 0x11651000
+    page, data, flags, program, names = 0x11E06000, 0x11E05000, 0x11E07000, 0x11651000, 0x11E08000
     opened, read, close, draw, go = 0x100C60C6, 0x100C5F94, 0x100C5F34, 0x100770FA, 0x10076D50
-    ram = {}
+    open_dir, following, close_dir, text_of, unlock, free = 0x100C63B6, 0x100C631A, 0x100C61F0, 0x101AD620, 0x101ADC3C, 0x101AD6C6
+    lists = 0x11E84000
+    ram, started = {}, []
 
-    def run(image, at, missing, button=0xFF, special=0, size=2040):
-        """one call from the page's event handler -> what it called. The page keeps its memory between the calls."""
+    def run(image, at, drives, button=0xFF, special=0, size=2040, missing=0):
+        """one call from the page's event handler -> what it called. The page and our list keep their memory between the calls.
+        drives: number -> the names in its folder. A drive that is not there has no folder."""
         ram.update({page + 0x42: button, data + 0x40: special, data + 0x41: 0})
+        left, held = {}, []
+        stubs = {opened: missing, read: size, close: 0, draw: 0, go: 0, 0x10076720: 0, 0x10070784: 4, 0x1023278C: 0, 0x10232AE0: 0, program: 0,
+                 open_dir: 0, following: 0, close_dir: 0, text_of: names, unlock: 0, free: 0}
+
         def seen(uc, addr, r):
-            if addr == opened:
-                assert (bytes(uc.mem_read(r[0], 40)).decode("utf-16le"), r[1]) == ("0:/Garmin/start.bin\0", 1)
+            wide = lambda p: bytes(uc.mem_read(p, 160)).decode("utf-16le", "replace").split("\0")[0]
+            if addr == open_dir:
+                drive = int(wide(r[0])[0])
+                assert (wide(r[0])[1:], r[1]) == (":/Garmin/Apps/", 1)
+                stubs[open_dir] = 0 if drive in drives else 4
+                left[0x700 + drive] = list(drives.get(drive, ()))
+                uc.mem_write(r[2], struct.pack("<I", 0x700 + drive))
+            elif addr == following:
+                assert not held
+                stubs[following] = 0 if left[r[0]] else 1
+                if left[r[0]]:
+                    held.append(0x900)
+                    uc.mem_write(names, (left[r[0]].pop(0) + "\0").encode("utf-16le"))
+                    uc.mem_write(r[1], bytes(12) + struct.pack("<I", 0x900))
+            elif addr == text_of:
+                assert held == [r[0]]
+            elif addr == free:
+                assert held == [struct.unpack("<I", uc.mem_read(r[0], 4))[0]] and held.pop()
+            elif addr == close_dir:
+                assert r[0] in left and not held and left.pop(r[0]) is not None
+            elif addr == opened:
+                started.append(wide(r[0]))
+                assert r[1] == 1
                 uc.mem_write(r[2], struct.pack("<I", 0x11E07100))
             elif addr == read:
                 assert r[:3] == (0x11E07100, program, 0x2FF000)
@@ -440,16 +487,18 @@ def check_tools(stock, fw):
                 assert r[0] == 0x11E07100
             elif addr == program:
                 assert r[:4] == (0, 0, 0, 0)
-        calls, uc = emulate(image, at, at + 4, bytes_at=ram, seen=seen, stubs={opened: missing, read: size, close: 0, draw: 0, go: 0,
-                            0x10076720: 0, 0x10070784: 4, 0x1023278C: 0, 0x10232AE0: 0, program: 0})
-        for a, n in ((page, 0x60), (data, 0x90), (flags, 8)):
+        calls, uc = emulate(image, at, at + 4, bytes_at=ram, seen=seen, stubs=stubs)
+        assert not held and all(d not in drives for d in (n - 0x700 for n in left)), "a folder or a name was not given back"
+        assert bytes(uc.mem_read(lists + 16 * 168, 64)) == bytes(64), "the list is too long"
+        for a, n in ((page, 0x60), (data, 0x90), (flags, 8), (lists, 16 * 168)):
             ram.update({a + i: x for i, x in enumerate(uc.mem_read(a, n))})
         text = lambda p: bytes(uc.mem_read(p, 40)).decode("utf-16le").split("\0")[0]
         shown = []
         for i in range(4):
             p, name, icon, _, own = struct.unpack("<IHHBB", uc.mem_read(data + 12 * i, 10))
             shown.append((text(p) if own else name, icon, uc.mem_read(flags + i, 1)[0]))
-        return [(a, r[1]) if a == go else a for a, r in calls if a not in (0x10070784, 0x10076720)], shown
+        ignore = (0x10070784, 0x10076720, open_dir, following, close_dir, text_of, unlock, free)
+        return [(a, r[1]) if a == go else a for a, r in calls if a not in ignore], shown
 
     def fresh():
         ram.clear()
@@ -458,29 +507,47 @@ def check_tools(stock, fw):
             ram.update({a + i: x for i, x in enumerate(struct.pack("<I", v))})
 
     build, tap = 0x100A3F0A, TOOLS_TAP
-    recorder, game, empty = ("Drive Recorder", 337, 3), ("Game", 330, 3), (0xFFFF, 0xFFFF, 0)
+    recorder, empty = ("Drive Recorder", 337, 3), (0xFFFF, 0xFFFF, 0)
+    own = lambda name: (name, 330, 3)
     fresh()
-    want = [run(stock, build, 1)[1], run(stock, tap, 1, 4, 2)[1]]           # stock: the first page, and scrolled down
+    want = [run(stock, build, {})[1], run(stock, tap, {}, 4, 2)[1]]         # stock: the first page, and scrolled down
     clock = want[1][2]
-    for missing in (0, 4):
+    good = {0: ["Dashboard.bin", ".", "..", "._Dashboard.bin", "notes.txt", ".bin", "x" * 60 + ".bin"], 1: ["Bricks.BIN", "A name of more than twenty.bin"]}
+    for drives, mine, paths in (
+            ({}, [], []), ({0: []}, [], []), ({1: ["Card.bin"]}, ["Card"], ["1:/Garmin/Apps/Card.bin"]),
+            (good, ["Dashboard", "Bricks", "A name of more than"], ["0:/Garmin/Apps/Dashboard.bin", "1:/Garmin/Apps/Bricks.BIN",
+                                                                  "1:/Garmin/Apps/A name of more than twenty.bin"]),
+            ({0: [f"{n}.bin" for n in range(30)], 1: ["late.bin"]}, [str(n) for n in range(16)], [f"0:/Garmin/Apps/{n}.bin" for n in range(16)])):
         fresh()
-        assert run(fw, build, missing)[1] == want[0]
-        pages = [run(fw, tap, missing, 4, 2)[1] for _ in range(3)]          # scrolling down stops at the end
-        assert pages[0] == want[1][:3] + [recorder]
-        assert pages[1] == pages[2] == (pages[0] if missing else [clock, recorder, game, empty])
-        first = 1 if missing == 0 else 3
-        assert run(fw, tap, missing, first)[0] == [(go, 0x1008C899)]
-        if missing == 0:
-            assert run(fw, tap, 0, 2)[0] == [opened, read, close, 0x1023278C, 0x10232AE0, program, draw]
-            assert run(fw, tap, 0, 2, size=0)[0] == [opened, read, close, draw] and run(fw, tap, 4, 2)[0] == [opened]
-            assert run(fw, tap, 0, 3)[0] == []
-        ups = [run(fw, tap, missing, 4, 1)[1] for _ in range(2)]
-        assert ups[-1] == want[0]                                           # and back up: no trace of our entries
-        for i in range(4):
-            fresh(), run(stock, build, 1)
-            a = run(stock, tap, 1, i)[0]
-            fresh(), run(fw, build, missing)
-            assert run(fw, tap, missing, i)[0] == a and len(a) == 1
+        ours = [clock, recorder] + [own(n) for n in mine]
+        ours += [empty] * (len(ours) % 2)
+        rows = [ours[n:n + 2] for n in range(0, len(ours), 2)]
+        assert run(fw, build, drives)[1] == want[0]
+        pages = [run(fw, tap, drives, 4, 2)[1] for _ in range(len(rows) + 1)]   # scrolling down stops at the end
+        every = [None, None, want[1][:2]] + rows                                # row 0 and 1 are the first page
+        for n, got in enumerate(pages):                                         # the button moves by two rows
+            first = min(2 * n + 2, len(every) - 2)
+            assert got == every[first] + every[first + 1], got
+        assert pages[-1] == pages[-2]
+        shown = pages[-1]
+        for i, (name, *_) in enumerate(shown):
+            started.clear()
+            if name == recorder[0]:
+                assert run(fw, tap, drives, i)[0] == [(go, 0x1008C899)]
+            elif name in mine:
+                assert run(fw, tap, drives, i)[0] == [opened, read, close, 0x1023278C, 0x10232AE0, program, draw]
+                assert started == [paths[mine.index(name)]]
+                assert run(fw, tap, drives, i, size=0)[0] == [opened, read, close, draw] and run(fw, tap, drives, i, missing=4)[0] == [opened]
+            elif name == 0xFFFF:
+                assert run(fw, tap, drives, i)[0] == []
+        for _ in range(len(rows) + 1):
+            top = run(fw, tap, drives, 4, 1)[1]
+        assert top == want[0]                                               # and back up: no trace of our entries
+    for i in range(4):
+        fresh(), run(stock, build, {})
+        a = run(stock, tap, {}, i)[0]
+        fresh(), run(fw, build, good)
+        assert run(fw, tap, good, i)[0] == a and len(a) == 1
 
 
 def check_first(stock, fw):
@@ -804,6 +871,7 @@ if __name__ == "__main__":
                             *(i for at in (MENU_SHOW, *PANEL_TOUCH) for i in range(at - BASE, at - BASE + 4) if display),
                             *((*range(UI_LOOP - BASE, UI_LOOP - BASE + 4), *range(FILL_CODE[0] - BASE, FILL_CODE[1] - BASE),
                            *range(TOOLS_CODE[0] - BASE, TOOLS_CODE[1] - BASE),
+                           WEEK - BASE + 1,
                            *(i for c in FILL_CALLS + TOOLS_CALLS for i in range(c[0] - BASE, c[0] - BASE + 4))) if apps else ())}
         print(f"row build: {size} B of new code, {len(changed)} bytes differ from the patch verbose")
     else:
@@ -832,7 +900,8 @@ if __name__ == "__main__":
     if apps:
         check_apps(fw)
         check_tools(stock, fw)
-        print("the Tools menu has a drive recorder, and a game if one is stored")
+        check_week(stock, fw)
+        print("the Tools menu has a drive recorder and the programs in Garmin/Apps on both drives, the satellite page stays")
         print("programs from the PC run once in the page task")
         check_fill(stock, fw)
         print("the faster fill leaves the same pixels as the stock one")

@@ -56,6 +56,7 @@ The parser is at `0x1015d840`. This file worked on the internal drive:
 
 The parser also knows `prod_str`, `full_map_rgn_num`, `rgnl_map_rgn_num`, `gbl_unit` and `utl_assert_on`. We found no code that
 uses the last four. Leave out `prod_str`: it is stored in the settings for good. After 7 days the firmware deletes the file.
+The patch `apps` removes that limit.
 
 ## Recording and replaying drives (from the code)
 

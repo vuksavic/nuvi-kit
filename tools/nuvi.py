@@ -9,7 +9,7 @@
                              .jpg .jpeg  top folder      (cropped and scaled to 320x180, the splash size)
                              .gpx        Garmin/gpx
                              .gpi        Garmin/Poi
-                             .c          Garmin/start.bin, compiled: the program behind Tools > Game
+                             .c          Garmin/Apps, compiled: a program for the Tools menu, under its file name
                              .bin        the same, already built (mods/pocketjs/build.sh)
                                          (needs the apps firmware and clang)
   nuvi.py release          eject both volumes: with our firmware the nuvi restarts to the menu,
@@ -27,6 +27,7 @@ from pathlib import Path
 import monitor
 
 ROOT = Path(__file__).resolve().parent.parent
+APPS = Path("Garmin/Apps")
 FOLDERS = {".srf": "Garmin/Vehicle", ".jpg": "", ".jpeg": "", ".gpx": "Garmin/gpx", ".gpi": "Garmin/Poi", ".c": "Garmin", ".bin": "Garmin"}
 RESERVE = 1 << 20    # leave 1 MiB free, the firmware writes its own files here
 
@@ -132,7 +133,7 @@ def prepare(path):
         code = live.compile_app(p)
         if len(code) > live.PROGRAM_SIZE:
             sys.exit(f"{p.name}: refused, the program is larger than 3 MB")
-        return Path("Garmin/start.bin"), code
+        return APPS / (p.stem[:1].upper() + p.stem[1:] + ".bin"), code
     data = p.read_bytes()
     if ext == ".srf":
         import srf
@@ -156,11 +157,12 @@ def write(m, items):
     for dst, _ in items:
         if (m / dst).exists():
             sys.exit(f"{dst} already exists on the device, nothing written")
-        if not (m / dst).parent.is_dir():
+        if not (m / dst).parent.is_dir() and dst.parent != APPS:
             sys.exit(f"folder {dst.parent} is missing on the device, nothing written")
     if sum(len(d) for _, d in items) + RESERVE > shutil.disk_usage(m).free:
         sys.exit("not enough free space, nothing written")
     for dst, data in items:
+        (m / dst).parent.mkdir(exist_ok=True)         # Apps is ours, a stock nuvi does not have it
         with (m / dst).open("xb") as f:
             f.write(data)
 
@@ -198,7 +200,7 @@ def test():
         assert str(dst) == "Garmin/Vehicle/car.srf" and data == srf.sample()
         if shutil.which("clang") and shutil.which("ld.lld"):
             dst, data = prepare(ROOT / "mods/apps/bricks.c")
-            assert str(dst) == "Garmin/start.bin" and data and len(data) % 2040 == 0
+            assert str(dst) == "Garmin/Apps/Bricks.bin" and data and len(data) % 2040 == 0
         write(dev, [(dst, data)])
         assert refused(write, dev, [(dst, b"other")]) and (dev / dst).read_bytes() == data   # no overwrite
         (t / "bad.srf").write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
