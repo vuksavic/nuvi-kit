@@ -19,6 +19,11 @@ puts the wrong year back on stock firmware.
 stay as they are. That is right until November 2038. In the emulator it passed with dates in 2019, 2026 and 2038. We are
 still waiting for a real GPS fix.
 
+**Wrong date without a fix:** at every start the firmware also copies the time of the GPS module to the clock, fix or not
+(call at `0x100d408e`, from the code). If the module has lost its time, it seems to begin at 2007-04-01 00:00. With the year
+fix that becomes 2026-11-15, which we saw on our unit. `--clock set` corrects it until the next start. A real fix should
+correct the module too (not yet seen).
+
 Open: after one flash the clock was 632 seconds ahead, at normal speed. It had been right before. We do not know why.
 
 ## Clock format

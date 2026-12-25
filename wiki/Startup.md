@@ -10,8 +10,9 @@
 3. **SD card check.** After those calls the main loop looks for `Ldr.bin` on the card (`0x101614e8`, `0x10161642`).
 4. **First page.** `0x1007812e` picks it: calibration (`0x100a30da`), diagnostics (`0x100a1c56`) or the startup page
    (`0x10093664`).
-5. **Startup page.** Runs in steps. Steps 0, 1, 2 and 4 wait for a fixed 1, 1, 3 and 2 seconds (table
-   `0x103aa5a0`). Step 3 waits until the maps are loaded.
+5. **Startup page.** Runs in steps. Step 0 waits 1 second, step 1 another second (only if `0x100e820c`
+   returns 2) and step 4 waits 2 seconds (table `0x103aa5a0`). Step 2 has 3 seconds in the table, but no code selects it.
+   Step 3 waits until the maps are loaded and all tasks are ready.
 6. **Warning page** (`0x100a7632`), then the main menu.
 
 On our unit step 3 began at 20.8 s and step 4 at 22.8 s on the counter. We have not checked when the counter starts,
@@ -29,7 +30,10 @@ The start reason is at `0x10b417a4`, the parameter at `0x10b417a8`. `0x100e7d66(
 
 ## Ideas for a faster start
 
-- The fixed waits add up to 7 seconds. We have not tried to shorten them.
+- The patch `fast` sets the waits of steps 0, 1 and 4 to 0. In the emulator, with the maps already loaded, that saves 3 to
+  4 seconds. On our unit the time from restart to main menu fell from 22.2 to 20.1 seconds (one start each, without an SD
+  card, timed with screenshots over USB).
+- Most of the time passes earlier: USB comes up only 16 seconds after the restart. We do not know yet what takes so long.
 - Loading maps depends on the maps. Removing maps you do not need may help (guess).
 - The patch `log` was made to find the slow calls. It has not run on a device.
 

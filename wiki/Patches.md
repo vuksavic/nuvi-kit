@@ -9,6 +9,7 @@ result. `nuvitool.py --patch` checks both, so a wrong base or a damaged patch ca
 | `verbose` | marker, short warning, live link, storage command, startup status | runs on our unit |
 | `row` | verbose, plus a "Service" row in Settings | runs on our unit |
 | `touch` | row, plus remote control and the GPS year fix | runs on our unit, year fix not yet seen with a real GPS fix |
+| `fast` | touch, without the fixed waits of the startup page | runs on our unit, about 2 seconds faster |
 | `log` | row, with a startup log on the screen | **emulated only, never flashed** |
 
 Each one is complete and made for the stock image. You do not stack them.

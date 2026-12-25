@@ -27,6 +27,7 @@ TESTED = {
     "dea8fd0c55d53204a2208aad54e3ec994e7c2f3b471669430dfc276301c74dd5": "live link, storage command, startup status",
     "3516a4a704f40c1b6fe2ef4f2c44b72a0bf6fe17ff099c25e70a41f43da437fe": "live link, storage command, startup status, Service row in Settings",
     "07d7086aadef9b7474c51a9b8d7d7910fafa41aa1ebd6081c8ba67e71485caa5": "live link, storage command, startup status, Service row, remote control, GPS year fix",
+    "fced986e3cf612afe52bf8348b6370cbe9f814b14eba1d6738ecc93bd945c9c9": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start",
 }
 SD_SCRIPT = b"rrgn,14,1:/rgn14.bin\nrrgn,41,1:/rgn41.bin\n"     # copies firmware to the card, writes nothing
 STOCK, LDR = ROOT / "stock/firmware.bin", ROOT / "stock/Ldr.bin"     # Garmin's, from the owner's own nuvi
@@ -335,8 +336,8 @@ def files(*args):
 
 def build(a):
     kind, *out = a.build
-    if kind not in ("row", "touch", "log") or len(out) > 1:
-        sys.exit("use --build row, touch or log, then optionally OUT.bin")
+    if kind not in ("row", "touch", "fast", "log") or len(out) > 1:
+        sys.exit("use --build row, touch, fast or log, then optionally OUT.bin")
     sys.exit(subprocess.run([sys.executable, ROOT / "tools/build_mod.py", "1500" if kind == "log" else kind, *out]).returncode)
 
 
@@ -388,7 +389,7 @@ def parser():
     add("--flash", flash, "write FILE to the main firmware region (14)", metavar="FILE")
     add("--import", import_firmware, "take the stock firmware out of your GUPDATE.GCD or SD card dump (rgn14.bin)", metavar="FILE")
     add("--patch", patch, "make modified firmware from your stock firmware, alone: list the patches", nargs="*", metavar=("NAME", "OUT"))
-    add("--build", build, "for developers: compile the patches again, needs clang: row, touch (row plus remote control) or log (startup log, untested)", nargs="+", metavar=("KIND", "OUT"))
+    add("--build", build, "for developers: compile the patches again, needs clang: row, touch (row plus remote control), fast (touch with a shorter start) or log (startup log, untested)", nargs="+", metavar=("KIND", "OUT"))
     add("--sd-check", sd_check, "is this card set to start LOADER?", metavar="CARD")
     add("--sd-backup", sd_backup, "copy the firmware dump and logs from the card to pulls/", metavar="CARD")
     add("--sd-arm", sd_arm, "start LOADER at the next power-on", metavar="CARD")

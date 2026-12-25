@@ -3,8 +3,10 @@
 
 Usage: build_mod.py [delay_ms] [out.bin]     (default: 1500 pulls/firmware_log.bin)
        build_mod.py row [out.bin]            (default: pulls/firmware_row.bin)
+       build_mod.py touch [out.bin]          (default: pulls/firmware_touch.bin)
+       build_mod.py fast [out.bin]           (default: pulls/firmware_fast.bin)
 "row" adds only the Settings row to the patch "verbose". "touch" adds touches from the PC to "row".
-It changes nothing that runs at startup.
+Neither changes anything that runs at startup. "fast" is "touch" without the fixed waits of the startup page.
 
 Mod 1: boot WARNING screen auto-dismiss timeout, stock 10000 ms.
 Handler 0x100a738e: if (tick_ms() - page->t0 > TIMEOUT) advance();
@@ -43,6 +45,8 @@ CALLS, LOG = 50, 0x11E80000            # LOG: free RAM, see boot.c
 SCRATCH = 0x11E04000                  # free memory in the emulator
 RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
 SET_CLOCK = 0x100EA30A
+STEP_TABLE = 0x103AA5A0               # startup page: ms per step, only read at 0x100936c4
+STEP_WAITS = {0: 1000, 1: 1000, 4: 2000}         # step 2 (3000 ms) is never reached, step 3 waits for the maps
 QUEUE, SEND, PRODUCT = 0x1007672E, 0x100EFAAE, 0x100F2758
 DRAW, PRINTF, TICK = 0x1007190E, 0x10179938, 0x10235138
 
@@ -54,6 +58,7 @@ def bl(at, target):
 PATCHES = ROOT / "mods/patches"
 TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warning screen, live link on plug-in, storage command, startup status",
           "row": "verbose plus a Service row in Settings", "touch": "row plus remote control from the PC and the right year from GPS",
+          "fast": "touch without the fixed waits at startup, about 2 seconds faster",
           "log": "row plus a startup log on the screen, never tried on a device"}
 
 
@@ -192,6 +197,47 @@ def build_touch():
     patch(fw, 0x95A40, bl(0x100D5A40, SET_CLOCK), bl(0x100D5A40, syms["gps_clock"]))
     fw[-1] = (fw[-1] - sum(fw)) & 0xFF
     return bytes(fw), len(code)
+
+
+def build_fast():
+    """The touch image without the fixed waits of the startup page. It still waits for the maps and all tasks."""
+    fw = bytearray(image("touch"))
+    for step, ms in STEP_WAITS.items():
+        at = STEP_TABLE + 4 * step - BASE
+        patch(fw, at, struct.pack("<I", ms), bytes(4))
+    fw[-1] = (fw[-1] - sum(fw)) & 0xFF
+    return bytes(fw), len(compile_c(row=True, touch=True)[1])
+
+
+def startup_ms(fw, start_state, maps=4, tasks=1):
+    """Run the startup page's timer handler every 50 ms until its steps are over: ms needed, or the step it stays in."""
+    page, ptr, step = 0x11E04000, 0x11E05000, 0
+    began = 0
+
+    def seen(u, addr, regs):
+        if addr == 0x101148FE:                      # copies the map state: 4 = loaded
+            u.mem_write(regs[0], bytes([maps]))
+
+    for now in range(50, 10001, 50):
+        mem = {page + 0x419: step}
+        for a, w in {0x1082BF30: ptr, ptr + 0xC: page, page + 0x41C: began}.items():
+            mem.update({a + k: v for k, v in enumerate(struct.pack("<I", w))})
+        stubs = {TICK: now, 0x100E820C: start_state, 0x101148FE: 0, 0x1015FECA: tasks, 0x100935B0: 0, 0x1016E1CE: 0,
+                 0x10179938: 0, 0x10239824: 0}
+        _, uc = emulate(fw, 0x100936A8, 0x1009385C, r4=page, stubs=stubs, bytes_at=mem, seen=seen)
+        step = uc.mem_read(page + 0x419, 1)[0]
+        began = struct.unpack("<I", uc.mem_read(page + 0x41C, 4))[0]
+        if step > 4:
+            return now
+    return f"step {step}"
+
+
+def check_fast(stock, fw):
+    times = [(startup_ms(stock, s), startup_ms(fw, s)) for s in (0, 2)]
+    assert all(new <= 250 and old - new >= 2900 for old, new in times), times
+    for img in (stock, fw):                         # both still wait for the maps and the tasks
+        assert startup_ms(img, 0, maps=3) == startup_ms(img, 0, tasks=0) == "step 3"
+    return times
 
 
 def check_clock(fw):
@@ -433,21 +479,24 @@ def emulate(fw, start, stop, r4=0, regs=(), bytes_at={}, stubs={}, seen=lambda *
 
 
 if __name__ == "__main__":
-    touch = sys.argv[1:2] == ["touch"]
+    fast = sys.argv[1:2] == ["fast"]
+    touch = fast or sys.argv[1:2] == ["touch"]
     row = touch or sys.argv[1:2] == ["row"]
     ms = int(sys.argv[1]) if len(sys.argv) > 1 and not row else 1500
     assert 500 <= ms <= STOCK_MS, "delay_ms must be 500..10000"
-    out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / f"pulls/firmware_{'touch' if touch else 'row' if row else 'log'}.bin"
+    name = "fast" if fast else "touch" if touch else "row" if row else "log"
+    out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / f"pulls/firmware_{name}.bin"
     stock = image("marker")
     if row:
-        fw, size = build_touch() if touch else build_row()
+        fw, size = build_fast() if fast else build_touch() if touch else build_row()
         base = image("verbose")
         changed = {i for i in range(len(fw)) if fw[i] != base[i]}
         code = C_CODE[0] - BASE
         assert len(fw) == len(base) and sum(fw) & 0xFF == 0
         assert changed <= {*range(code, code + size), *range(0x58364, 0x58368), *range(0x58578, 0x5857C), len(fw) - 1,
                             *(range(NEW_CODE + 0x2A - BASE, NEW_CODE + 0x2E - BASE) if touch else ()),
-                            *(range(0x95A40, 0x95A44) if touch else ())}
+                            *(range(0x95A40, 0x95A44) if touch else ()),
+                            *(range(STEP_TABLE - BASE, STEP_TABLE - BASE + 20) if fast else ())}
         print(f"row build: {size} B of new code, {len(changed)} bytes differ from the patch verbose")
     else:
         fw = build(ms)
@@ -472,11 +521,13 @@ if __name__ == "__main__":
         check_touch(fw)
         check_clock(fw)
         print("touches from the PC reach the event queue, refused on the calibration page;\na GPS fix sets the right year")
+    if fast:
+        for old, new in check_fast(stock, fw):
+            print(f"startup page with the maps already loaded: {old} -> {new} ms")
     if not row:
         print(check_c(fw))
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(fw)
-    name = "touch" if touch else "row" if row else "log"
     write_patch(name, TITLES[name], fw)
     diff = [(hex(i), stock[i], fw[i]) for i in range(len(fw)) if stock[i] != fw[i]]
     print(f"emulation OK: warning {STOCK_MS} -> {ms} ms, plug-in gives the live link, storage by PC command,\neject returns to the menu")

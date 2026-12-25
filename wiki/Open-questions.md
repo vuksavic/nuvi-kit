@@ -5,7 +5,6 @@
 - Does the year fix work with a real GPS fix?
 - Why does the start after a boot block flash hang at `LOADER LOADING...`? Turning it off over USB helps, but the cause is
   unknown.
-- Does the automatic power-off after a flash work on a real unit?
 - Why was the clock 632 seconds ahead after a flash?
 - Is the bootloader region 5 or 8?
 - How can region 41, the settings, be backed up? LOADER refuses.
@@ -17,7 +16,8 @@
 
 | Idea | What we know |
 |---|---|
-| Faster start | 7 seconds of fixed waits in a table. See [Startup](Startup.md) |
+| Faster start | the patch `fast` saves 2 seconds. 16 of the remaining 20 pass before USB comes up. See [Startup](Startup.md) |
+| Do not set the clock without a GPS fix | the call is at `0x100d408e`. See [Clock and GPS](Clock-and-GPS.md) |
 | Send and read favorites and routes over USB | the commands answer. Our unit had 0 records, so the format is unchecked |
 | Read files without storage mode | packet `0x59` reads files from the map region by name |
 | Map speed test | a debug flag seems to record drawing time |

@@ -42,6 +42,7 @@ Dates are from 2026. Failed attempts are included.
 | 17:04 | `verbose` again, from the boot block | recovered |
 | 17:23 | `row` | works |
 | 18:17 | `touch` | works |
+| 19:58 | `fast` | works, and the tool turned the nüvi off by itself |
 
 - From the failed flash and the repair we know that LOADER needs a working main firmware, the power switch leads to flashing mode, a stuck
   LOADER can be turned off over USB. The emulator now protects the image like the device does.
