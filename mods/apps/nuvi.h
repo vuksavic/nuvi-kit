@@ -9,6 +9,26 @@ typedef unsigned short u16;
 #define BACK_BUFFER (*(u16 *volatile *)0x10932c60)              /* 320x240 pixels, RGB 5-6-5, not visible yet */
 #define SHOW()      (((void (*)(void *))0x100df6f5)(BACK_BUFFER)) /* show it, and draw into the other one from now on */
 
+/* The clock. LOCAL_DATE writes only these 4 bytes. Both give 0 if the clock chip is unreadable. */
+struct date { unsigned char month, day; u16 year; };
+#define LOCAL_DATE  ((int (*)(struct date *))0x1006d5ad)
+#define UTC_SECONDS ((int (*)(unsigned *))0x1017cbad)           /* since 1989-12-31 */
+#define TO_LOCAL(s) (((void (*)(unsigned *, unsigned *, int, int))0x1017c2b9)(s, s, 0x28, 1)) /* the same seconds in local time */
+
+/* GPS. Speed, heading and elevation give 0 while there is no position. These are the ones the satellite page uses. */
+#define GPS_SPEED     ((int (*)(float *))0x100d488f)            /* meters per second */
+#define GPS_HEADING   ((int (*)(float *))0x100d4865)            /* radians, 0 is north */
+#define GPS_ELEVATION ((int (*)(float *))0x100d4323)            /* meters */
+#define GPS_POSITION  ((int (*)(double *))0x100d43b1)           /* 1 while there is NONE. Latitude and longitude in radians */
+#define GPS_STATE     (*(volatile u16 *)0x1092feba)             /* 3 and higher: position known */
+
+static inline int gps_satellites(void) { /* how many it receives */
+    int n = 0;
+    for (volatile unsigned char *s = (void *)0x109301b4; s < (unsigned char *)0x109301b4 + 12 * 20; s += 20)
+        n += s[0] != 0xff && *(volatile int *)(s + 12) > 0;     /* number of the satellite, strength (a float) */
+    return n;
+}
+
 int app(int a, int b, int c, int d) __attribute__((section(".start")));
 
 /* The processor cannot divide, so the compiler calls these. They give the quotient and, in the upper half, the remainder. */

@@ -18,6 +18,6 @@ export function two(n: i32): string {
 }
 
 /** The state that the firmware keeps for the GPS: 3 and higher have a position. */
-export function gpsText(state: i32): string {
-  return state >= 3 ? "Position OK" : "Searching";
+export function gpsText(state: i32, speed: i32): string {
+  return state >= 3 ? `${speed} km/h` : "Searching";
 }

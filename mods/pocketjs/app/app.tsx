@@ -12,6 +12,8 @@ export default function App(props: {
   month: i32;
   year: i32;
   gps: i32;
+  speed: i32;
+  satellites: i32;
   upHours: i32;
   upMinutes: i32;
   upSeconds: i32;
@@ -28,8 +30,8 @@ export default function App(props: {
       </View>
 
       <View class="absolute left-[8] top-[82] w-[148] h-[62] flex-col justify-center px-3 rounded-lg bg-slate-800">
-        <Text class="text-xs text-slate-400">GPS</Text>
-        <Text class={props.gps >= 3 ? "text-lg font-bold text-emerald-500" : "text-lg font-bold text-amber-500"}>{gpsText(props.gps)}</Text>
+        <Text class="text-xs text-slate-400">GPS, {props.satellites} satellites</Text>
+        <Text class={props.gps >= 3 ? "text-lg font-bold text-emerald-500" : "text-lg font-bold text-amber-500"}>{gpsText(props.gps, props.speed)}</Text>
       </View>
       <View debugName="TapButton" class="absolute left-[164] top-[82] w-[148] h-[62] flex-col justify-center px-3 rounded-lg bg-slate-800 active:bg-slate-700" focusable onPress={tap}>
         <Text class="text-xs text-slate-400">Running, {taps()} taps</Text>

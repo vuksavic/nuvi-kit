@@ -10,6 +10,7 @@ use core::alloc::{GlobalAlloc, Layout};
 use core::cell::UnsafeCell;
 use linked_list_allocator::Heap;
 use microts::{Input, NodeId, Ui};
+use pocket_render::damage::{DamageTarget, DamageTracker};
 
 include!(concat!(env!("NUVI_GENERATED"), "/include.rs"));
 use generated::{AppApp, AppEvent, AppModel, AppProps, AppViewModel};
@@ -19,10 +20,12 @@ const HEIGHT: usize = 240;
 
 /// What host.c knows, in the same order there.
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Device {
     clock: [i32; 6], // hour, minute, second, day, month, year
     gps: i32,
+    speed: i32, // km/h
+    satellites: i32,
     up: i32, // seconds
     brightness: i32,
     touch: [i32; 3], // finger down, x, y
@@ -41,7 +44,27 @@ struct Dashboard {
     app: AppApp<AppModel>,
     held: NodeId, // the button that the finger went down on
     down: bool,
-    drawn: Vec<u32>,
+    device: Option<Device>, // of the last frame
+    still: u32,             // frames without a change in the picture
+    shown: Vec<u32>,        // the drawing commands of the picture on the screen
+    buffers: [(*mut u16, DamageTracker); 2], // the screen has two, and each keeps the picture before the last
+}
+
+impl Dashboard {
+    /// Draws what differs from the picture that this buffer still holds.
+    fn draw(&mut self, screen: &mut [u16]) {
+        let at = screen.as_mut_ptr();
+        let slot = self.buffers.iter().position(|b| b.0 == at || b.0.is_null()).unwrap_or(0);
+        if self.buffers[slot].0 != at {
+            self.buffers[slot] = (at, DamageTracker::new());
+        }
+        let tracker = &mut self.buffers[slot].1;
+        let core = self.app.ui_mut().core_mut();
+        let target = DamageTarget::new(WIDTH as u32, HEIGHT as u32, 1, 0);
+        let plan = tracker.prepare(&*core, &self.shown, target).unwrap();
+        pocket_raster::render_scaled_rgb565_regions(&*core, &self.shown, screen, 1, plan.regions());
+        tracker.commit(&*core, &self.shown, target);
+    }
 }
 
 fn props(d: &Device) -> AppProps {
@@ -49,6 +72,8 @@ fn props(d: &Device) -> AppProps {
     AppProps {
         hour, minute, second, day, month, year,
         gps: d.gps,
+        speed: d.speed,
+        satellites: d.satellites,
         upHours: d.up / 3600,
         upMinutes: d.up / 60 % 60,
         upSeconds: d.up % 60,
@@ -75,10 +100,16 @@ impl Dashboard {
         ui.core_mut().set_viewport(WIDTH as f32, HEIGHT as f32);
         load_fonts(&mut ui);
         load_images(&mut ui);
-        Self { app: AppApp::new(ui, props(device), AppModel::default()), held: NodeId::NONE, down: false, drawn: Vec::new() }
+        Self { app: AppApp::new(ui, props(device), AppModel::default()), held: NodeId::NONE, down: false, device: None, still: 0, shown: Vec::new(), buffers: [(core::ptr::null_mut(), DamageTracker::new()), (core::ptr::null_mut(), DamageTracker::new())] }
     }
 
     fn frame(&mut self, device: &Device, screen: &mut [u16]) -> Wish {
+        let mut wish = Wish { show: 0, close: 0, brightness: 0, taps: self.app.model.taps() };
+        // An app with timers (await frames) has to run every frame. This one moves only while a transition runs.
+        if self.device == Some(*device) && self.still > 2 {
+            return wish;
+        }
+        self.device = Some(*device);
         let [down, x, y] = device.touch;
         let under = if down != 0 || self.down { button_at(self.app.ui_mut(), x, y) } else { NodeId::NONE };
         let mut input = Input::default();
@@ -96,7 +127,6 @@ impl Dashboard {
             self.app.ui_mut().core_mut().set_active(self.held.0, under == self.held);
         }
 
-        let mut wish = Wish { show: 0, close: 0, brightness: 0, taps: 0 };
         self.app.set_props(props(device));
         for event in self.app.frame(&input) {
             match event {
@@ -109,10 +139,12 @@ impl Dashboard {
         for _ in 0..TICK_HZ / 30 {
             ui.tick();
         }
-        let core = ui.core_mut();
-        if core.draw().words != self.drawn {
-            self.drawn.clone_from(&core.draw().words);
-            pocket_raster::render_scaled_rgb565(&*core, &self.drawn, screen, 1);
+        let words = &ui.core_mut().draw().words;
+        self.still += 1;
+        if *words != self.shown {
+            self.shown.clone_from(words);
+            self.draw(screen);
+            self.still = 0;
             wish.show = 1;
         }
         wish

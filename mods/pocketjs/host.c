@@ -2,15 +2,12 @@
 #include "../apps/nuvi.h"
 typedef unsigned char u8;
 
-#define LOCAL_TIME ((int (*)(struct date *))0x1006d5ad)         /* 0 if the clock chip is unreadable */
 #define BACKLIGHT  ((int (*)(int))0x100df25b)                   /* 0 to 100, not stored */
 #define BRIGHTNESS (*(volatile int *)0x10932c58)                /* what BACKLIGHT set last */
-#define GPS_STATE  (*(volatile u16 *)0x1092feba)                /* 3 and higher: position known */
 #define TOP        0x11950000u                                  /* end of the RAM for programs, see boot.c */
 #define STACK      0x20000u                                     /* the layout needs more than the task of the menus has */
 
-struct date { u8 month, day; u16 year, hour; u8 minute, second; };
-struct device { int hour, minute, second, day, month, year, gps, up, brightness, down, x, y; };
+struct device { int hour, minute, second, day, month, year, gps, speed, satellites, up, brightness, down, x, y; };
 struct wish { int show, close, brightness, taps; };
 extern void dash_start(u8 *heap, unsigned size, const struct device *);
 extern void dash_frame(const struct device *, u16 *screen, struct wish *);
@@ -34,11 +31,17 @@ void dash_fail(unsigned line) {
 static void look(struct device *d) {
     struct date now;
     struct touch t;
-    if (LOCAL_TIME(&now)) {
-        d->hour = now.hour, d->minute = now.minute, d->second = now.second;
+    unsigned time;
+    if (UTC_SECONDS(&time) && LOCAL_DATE(&now)) {
+        TO_LOCAL(&time);
+        d->hour = time / 3600 % 24, d->minute = time / 60 % 60, d->second = time % 60;
         d->day = now.day, d->month = now.month, d->year = now.year;
     }
     d->gps = GPS_STATE;
+    float speed = 0;
+    GPS_SPEED(&speed);
+    d->speed = (int)(speed * 3.6f + 0.5f);                      /* km/h */
+    d->satellites = gps_satellites();
     d->up = TICK() / 1000;
     d->brightness = BRIGHTNESS;
     if (next_touch(&t))                                         /* one per frame, so that a quick tap is not lost */

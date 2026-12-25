@@ -51,7 +51,7 @@ Every screen is one handler function that switches on an event code.
 | `0x100e7d66` | restart with a reason |
 | `0x100ea30a` | set the clock chip, seconds since 1989-12-31 |
 | `0x100df25a` | backlight, 0 to 100 |
-| `0x1006d5ac` | local date and time (u8 month, u8 day, u16 year, u16 hour, u8 minute, u8 second), 0 if the clock chip is unreadable |
+| `0x1006d5ac` | local date (u8 month, u8 day, u16 year), 0 if the clock chip is unreadable. `0x1017cbac` gives the seconds since 1989-12-31 in UTC, `0x1017c2b8(s, s, 0x28, 1)` turns them into local time |
 | `0x10161d70`, `0x10161df0` | tone on (Hz, duration), off |
 | `0x100782a6` | post a touch |
 
