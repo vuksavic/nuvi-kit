@@ -50,7 +50,7 @@ NEW_CODE, MARKER = 0x10114658, b"STOR"
 C_CODE, C_TABLE = (0x101F40E8, 0x101F438C), (0x101F4394, 0x101F461A)    # start, end of the free space
 FILL_CODE, STOCK_FILL = (0x10152830, 0x10152950), 0x10231508        # mods/firmware/fill.c: free space, stock function
 FILL_CALLS = ((0x101B0AAE, STOCK_FILL, "fill"),)
-TOOLS_CODE, TOOLS_TAP = (0x1019A8B8, 0x1019AC3C), 0x100a3fb0            # mods/firmware/tools.c: free space, call of the tap handler
+TOOLS_CODE, TOOLS_TAP = (0x1019A8B8, 0x1019ABE8), 0x100a3fb0            # mods/firmware/tools.c: free space, call of the tap handler
 TOOLS_CALLS = ((0x100A3F0A, 0x100A3DB8, "tools_build"), (0x100A3CE0, 0x100A3BEE, "tools_show"),
                (0x100A3D0A, 0x100A3BEE, "tools_show"), (0x100A3CA6, 0x10070784, "tools_hit"))
 WEEK = 0x1015D9D2                     # after 7 days the firmware deletes dev_config.xml, which turns on the satellite page
@@ -254,6 +254,28 @@ def build_display():
     return bytes(fw), size
 
 
+def check_room(room):
+    """Code next to an unused function can load constants from inside it, so look for loads, jumps and pointers into it from outside."""
+    fw, (lo, hi) = image("stock"), room
+    half = struct.unpack(f"<{0x100000}H", fw[:0x200000])
+    signed = lambda v, bits: v - (1 << bits) if v >> bits - 1 else v
+    for n, (a, b) in enumerate(zip(half, half[1:])):
+        at = BASE + 2 * n
+        if a >> 11 == 30 and b >> 11 in (29, 31):    # bl, blx
+            to = at + 4 + signed((a & 0x7FF) << 12 | (b & 0x7FF) << 1, 23)
+        elif a >> 11 == 28:                          # b
+            to = at + 4 + signed((a & 0x7FF) << 1, 12)
+        elif a >> 12 == 13 and a >> 8 & 15 < 14:     # b with a condition
+            to = at + 4 + signed((a & 0xFF) << 1, 9)
+        elif a >> 11 in (9, 20):                     # ldr or adr, relative to the program counter
+            to = (at + 4 & ~3) + (a & 0xFF) * 4
+        else:
+            continue
+        assert lo <= at < hi or not lo <= to < hi, f"{at:#x} uses {to:#x}, inside the space for our code"
+    for n, (word,) in enumerate(struct.iter_unpack("<I", fw)):
+        assert lo <= BASE + 4 * n < hi or not lo <= word < hi, f"pointer at {BASE + 4 * n:#x} into the space for our code"
+
+
 def add_file(fw, name, room, calls):
     """Compile mods/firmware/NAME into an unused function (without calls, pointers or jumps to it) and turn calls to it.
     calls: (address of the call, the stock function that it calls, our function)"""
@@ -268,6 +290,7 @@ def add_file(fw, name, room, calls):
         names = subprocess.run(["llvm-nm", str(elf)], check=True, stdout=subprocess.PIPE, text=True).stdout.splitlines()
         syms = {l.split()[2]: int(l.split()[0], 16) & ~1 for l in names}
     assert len(code) <= room[1] - room[0], (name, len(code))
+    check_room(room)
     at = room[0] - BASE
     assert fw[at:at + len(code)] == image("stock")[at:at + len(code)], "still the unused function"
     fw[at:at + len(code)] = code
