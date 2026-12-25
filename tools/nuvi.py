@@ -10,6 +10,7 @@
                              .gpx        Garmin/gpx
                              .gpi        Garmin/Poi
                              .c          Garmin/start.bin, compiled: the program behind Tools > Game
+                             .bin        the same, already built (mods/pocketjs/build.sh)
                                          (needs the apps firmware and clang)
   nuvi.py release          eject both volumes: with our firmware the nuvi restarts to the menu,
                            with stock it turns off
@@ -26,7 +27,7 @@ from pathlib import Path
 import monitor
 
 ROOT = Path(__file__).resolve().parent.parent
-FOLDERS = {".srf": "Garmin/Vehicle", ".jpg": "", ".jpeg": "", ".gpx": "Garmin/gpx", ".gpi": "Garmin/Poi", ".c": "Garmin"}
+FOLDERS = {".srf": "Garmin/Vehicle", ".jpg": "", ".jpeg": "", ".gpx": "Garmin/gpx", ".gpi": "Garmin/Poi", ".c": "Garmin", ".bin": "Garmin"}
 RESERVE = 1 << 20    # leave 1 MiB free, the firmware writes its own files here
 
 
@@ -126,7 +127,7 @@ def prepare(path):
     ext = p.suffix.lower()
     if ext not in FOLDERS:
         sys.exit(f"{p.name}: refused, only {' '.join(FOLDERS)} files can be pushed")
-    if ext == ".c":
+    if ext in (".c", ".bin"):
         import live
         code = live.compile_app(p)
         if len(code) > live.PROGRAM_SIZE:

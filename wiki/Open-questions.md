@@ -25,8 +25,8 @@
 
 ## Bigger
 
-- **Own programs on the nüvi**, for example a small JavaScript engine such as PocketJS. The firmware reserves 7 MB
-  of RAM for voice programs, see [Hidden features](Hidden-features.md). The patch `apps` loads and runs small C programs there.
+- **More apps.** C programs and [PocketJS](PocketJS.md) apps run, one at a time, while the menus wait. Speed, position and
+  satellites are not available to them yet.
 - **New pages.** The page framework is understood well enough to add a row and open an existing page. A page that runs on the
   nüvi alone has not been built. With the patch `display` the PC draws the page instead.
 - **Repairs.** The battery of our unit is old and nearly dead, which made several tests harder.

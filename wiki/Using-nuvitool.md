@@ -35,7 +35,7 @@ The nüvi is always in one of four modes, and most options need a certain one. `
 | `--show PICTURE` | shows a picture on the nüvi until you tap it (patch `display`) |
 | `--desk [SEC]` | shows the PC's clock, load and memory on the nüvi (patch `display`) |
 | `--page N` | opens one of the 99 pages, 0 to 98, also hidden ones (patch `apps`). Some need data and may crash the nüvi |
-| `--app FILE.c [NUMBER...]` | compiles a program and runs it from RAM (patch `apps`, needs clang and lld) |
+| `--app FILE.c [NUMBER...]` | compiles a program and runs it from RAM (patch `apps`, needs clang and lld). Also takes a built `FILE.bin`, see [PocketJS](PocketJS.md) |
 | `--backup FOLDER` | copies the bootloader, the settings and the startup picture to the PC (patch `apps`). Keep the settings file private |
 | `--tap X Y [SEC]` | touches the screen, 0-319 and 0-239 (patch `touch`) |
 | `--brightness PERCENT` | backlight, 7 to 100. Not stored |

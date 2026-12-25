@@ -20,6 +20,7 @@ one model: hardware ID 0660, firmware 5.10.
 - [Firmware internals](Firmware-internals.md): addresses, pages, events, strings, menus, map drawing
 - [USB modes and live link](USB-modes-and-live-link.md): storage, live link, flashing mode, the protocol
 - [USB packets](USB-packets.md): all 97 packets and 67 commands
+- [PocketJS](PocketJS.md): apps written in TypeScript
 - [Clock and GPS](Clock-and-GPS.md): the year 2007 bug, live position
 
 ## Working on it

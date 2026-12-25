@@ -19,6 +19,7 @@
   live.py desk [SEC]       this PC's clock, load and memory on the nuvi, 0 = until a tap on the lower edge or Ctrl-C
   live.py page N           open one of the 99 pages, also hidden ones. Some need data and may crash the nuvi (needs apps firmware)
   live.py app FILE.c [N...] compile a program, run it from RAM, print its result (needs apps firmware and clang)
+                           FILE.bin: already built, see mods/pocketjs
   live.py backup FOLDER    copy the bootloader, the settings and the startup picture to the PC (needs apps firmware)
   live.py menu on|off      open or leave the hidden diagnostics menu
   live.py calibrate        open the touch calibration; tapping the dots replaces the stored one
@@ -361,6 +362,9 @@ def backup(link, folder):
 def compile_app(path):
     import subprocess
     import tempfile
+    if str(path).endswith(".bin"):                   # built by something else, for example mods/pocketjs/build.sh
+        code = Path(path).read_bytes()
+        return code + bytes(-len(code) % 2040)
     with tempfile.TemporaryDirectory() as d:
         o, elf, out, ld = (Path(d) / n for n in ("x.o", "x.elf", "x.bin", "x.ld"))
         ld.write_text(f"SECTIONS {{ . = {PROGRAM:#x}; .all : {{ *(.start) *(.text* .rodata* .data* .bss* COMMON) }} "
