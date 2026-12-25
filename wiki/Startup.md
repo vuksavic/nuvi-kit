@@ -28,13 +28,38 @@ The start reason is at `0x10b417a4`, the parameter at `0x10b417a8`. `0x100e7d66(
 | 10 | after eject without a cable: stays off |
 | `0xb` | restart into storage mode |
 
+## Where the time goes
+
+Measured on our unit from restart, with an SD card in. A cold start may differ.
+
+| Seconds | What happens |
+|---|---|
+| 0 to 0.6 | 54 startup calls of the main task |
+| 3.0 | the maps are loaded for the first time |
+| 3.3 to 4.9 | the drive task reads two pages of each of the 11,968 flash blocks |
+| 4.8 to 10.8 | **the main task goes through the language files** |
+| 10.9 | the maps are loaded again, now with the drive and the card |
+| 25.0 | startup page ends (15.9 without the card) |
+
+## Remove language files (confirmed)
+
+At every start the firmware opens all `.gtt` files in `Garmin/Text` to list the languages (`0x1016e58e`), even if yours needs none
+of them. Our unit had 24. Without them that step took 1.7 seconds instead of 6.0. American English is built in.
+
+1. Set the language you want in Settings.
+2. Connect the nüvi in storage mode and copy the whole folder `Garmin/Text` to your PC. Check that the copies are complete.
+3. Delete the `.gtt` files on the nüvi, but keep the one of your language. For American English you need none.
+4. Eject the nüvi.
+
+You can only choose languages whose files are there. To get the others back, copy the files into `Garmin/Text` again.
+We tried this with American English only.
+
 ## Ideas for a faster start
 
 - The patch `fast` sets the waits of steps 0, 1 and 4 to 0. In the emulator, with the maps already loaded, that saves 3 to
   4 seconds. On our unit the time from restart to main menu fell from 22.2 to 20.1 seconds (one start each, without an SD
   card, timed with screenshots over USB).
-- Most of the time passes earlier: USB comes up only 16 seconds after the restart. We do not know yet what takes so long.
-- Loading maps depends on the maps. Removing maps you do not need may help (guess).
-- The patch `log` was made to find the slow calls. It has not run on a device.
+- Remove the language files you do not need, see below. This works without a changed firmware.
+- An SD card with a 477 MB map (`gmapsupp.img`) made the start 9 seconds longer on our unit.
 
 Anything here runs at every start. If it crashes, only flashing mode is left, so test it in the emulator first.

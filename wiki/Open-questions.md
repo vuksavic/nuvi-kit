@@ -17,7 +17,7 @@
 
 | Idea | What we know |
 |---|---|
-| Faster start | the patch `fast` saves 2 seconds. 16 of the remaining 20 pass before USB comes up. See [Startup](Startup.md) |
+| Faster start | the patch `fast` saves 2 seconds. removing language files saves 4 more. See [Startup](Startup.md) |
 | Send and read favorites and routes over USB | the commands answer. Our unit had 0 records, so the format is unchecked |
 | Read files without storage mode | packet `0x59` reads files from the map region by name |
 | GPS simulator from the PC | the log player reads positions from a file, see [Hidden features](Hidden-features.md). The patch `apps` can open its page |
