@@ -68,9 +68,22 @@ functions that step through it (`0x100780d0`, `0x10078100`). No code calls them 
 number: 92 is "Logging Control", 93 the list "Select a Log to Playback". Both were opened on our unit. "Start Recording"
 is gray without a GPS fix, "Start Playback" without a recorded log.
 
+The recorder keeps its state in setting `0x13b` and goes on after a restart (`0x1015f57a`, from the code).
+
 Pages 91, 94 and 95 read data that another page prepares. Page 91, a drop-down list, crashed the nüvi when it was opened
 alone. It restarted by itself to the main menu, but its USB link stayed off until the next start. `nuvitool.py` refuses these
 three. Other pages were not checked for this.
+
+## Map drawing time (confirmed)
+
+A test display writes the time of each drawing on the map, top right behind the plus button. It needs the patch `apps`:
+
+```sh
+python3 tools/nuvitool.py --app mods/apps/map_timer.c 1     # 0 turns it off
+```
+
+On our unit it showed 0.31 when the map opened, and 0.09 and 0.05 after two taps on the plus button. We read that as seconds.
+The switch is the byte at `0x10d3fb14`. System event `0x0f` sets it (`0x1015db28`), but we found no code that sends this event.
 
 ## Store demo (from the code)
 

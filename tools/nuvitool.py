@@ -31,6 +31,7 @@ TESTED = {
     "e8c140a234ffbd7eac3a1bd89c3aee24dc4f38e536ab963d4be1467945c815dc": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix",
     "1aee391471c1c22058a8734b9af1ce253c905e74dc56c1f3a398b46c6179f3ed": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix, touch display for the PC",
     "e3d3aecfe2afaf7bc1a1c7f58d5d8e81848144b4e090e604a83c89a0cb842935": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, clock only from a fix, touch display for the PC, programs from the PC",
+    "ffc2fbbea8692f81b5e09fa61829dfb8a939ad468c8d66b2e277c19480bd4eb8": "live link, storage command, startup status, Service row, remote control, GPS year fix, faster start, GPS corrects a slow clock without a fix, touch display for the PC, programs from the PC",
 }
 SD_SCRIPT = b"rrgn,14,1:/rgn14.bin\nrrgn,41,1:/rgn41.bin\n"     # copies firmware to the card, writes nothing
 STOCK, LDR = ROOT / "stock/firmware.bin", ROOT / "stock/Ldr.bin"     # Garmin's, from the owner's own nuvi

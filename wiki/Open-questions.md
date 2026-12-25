@@ -18,10 +18,8 @@
 | Idea | What we know |
 |---|---|
 | Faster start | the patch `fast` saves 2 seconds. 16 of the remaining 20 pass before USB comes up. See [Startup](Startup.md) |
-| Clock fix without a GPS fix | the patch `clock` lets the GPS module set the clock forward only. Its effect and its start time need a test on the nüvi. See [Clock and GPS](Clock-and-GPS.md) |
 | Send and read favorites and routes over USB | the commands answer. Our unit had 0 records, so the format is unchecked |
 | Read files without storage mode | packet `0x59` reads files from the map region by name |
-| Map speed test | a debug flag seems to record drawing time |
 | GPS simulator from the PC | the log player reads positions from a file, see [Hidden features](Hidden-features.md). The patch `apps` can open its page |
 | Hardware keys | packet `0x6f` presses them |
 

@@ -26,7 +26,9 @@ still waiting for a real GPS fix.
 
 **Fix in the patch `clock`:** without a fix (type below 3, the limit that stock uses for all later messages), a GPS time only
 counts if it is later than the clock. The wrong date above is then ignored, and a clock that fell behind after a
-[power-off](#wrong-time-after-a-power-off) is corrected at the start. A time with a fix always counts. Emulated, not run on a device yet.
+[power-off](#wrong-time-after-a-power-off) is corrected at the start. A time with a fix always counts.
+Confirmed on our unit as part of `apps`: after a power-off, and without a fix, the clock was set 2 seconds after the start and was
+1 second off. The wrong date was only tested in the emulator.
 
 Open: after an earlier flash the clock was 632 seconds ahead, at normal speed. It had been right before. We do not know why.
 

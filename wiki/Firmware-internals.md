@@ -103,8 +103,8 @@ The screen shows four at a time, and the others are behind the down arrow.
 - `0x1012d40c` draws and calls the layer renderer `0x10135032`. The only timer there (`0x10134f84`, 500 ms) shows
   partial pictures during a long draw.
 - We found no limit on the redraw rate. How long a draw takes depends on map density, detail level and storage speed.
-- `0x1015eb58` reads what looks like a debug flag at `0x10d3fb14`. With it set, the code records how long a draw took,
-  so it may work as a benchmark (not tried).
+- `0x1015eb58` reads the flag at `0x10d3fb14`. With it set, the map shows how long each draw took. See
+  [Hidden features](Hidden-features.md#map-drawing-time-confirmed).
 
 ## Where to look
 
