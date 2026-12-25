@@ -1,7 +1,8 @@
 # Using nuvitool
 
 `python3 tools/nuvitool.py` opens the window. Every button runs one of the options below, so the window and
-the terminal do the same. Logs of the window's actions are in `pulls/logs/`.
+the terminal do the same. Logs of the window's actions are in `pulls/logs/`,
+except for the GPS position, which is only shown.
 
 The nüvi is always in one of four modes, and most options need a certain one. `--mode` shows it.
 

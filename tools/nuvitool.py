@@ -594,7 +594,7 @@ def gui():
 
         def spawn(self, args, path):
             # Output goes to a file, not a pipe: if this window dies, a running flash is not cut off.
-            with open(path, "w") as f:
+            with open(path, "w", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
                 return subprocess.Popen([sys.executable, "-u", __file__, *args], stdin=subprocess.DEVNULL,
                                         stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
 
@@ -604,9 +604,15 @@ def gui():
             logs = ROOT / "pulls/logs"
             logs.mkdir(parents=True, exist_ok=True)
             path = logs / (time.strftime("%Y-%m-%d_%H%M%S") + args[0].replace("--", "_") + ".log")
+            private = args[0] == "--gps"             # shows the position, so no log is kept
+            if private:
+                fd, path = tempfile.mkstemp(prefix="nuvitool_")
+                os.close(fd)
             self.say(f"\n> {' '.join(args)}\n")
             self.task = self.spawn(args, path)
             self.args, self.out, self.last = args, open(path, errors="replace"), ""
+            if private:
+                os.unlink(path)                      # both sides have it open, so it works until they close it
             self.busy["text"] = args[0][2:]
             self.show_mode()
 
