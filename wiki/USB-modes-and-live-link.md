@@ -100,3 +100,19 @@ nothing else. Screenshots still show the hidden menus.
 
 **Keep packets under 4,096 bytes, including the 12 bytes of the header.** The receive buffer at `0x10b5ea90` has this size,
 and `0x100fc67c` copies into it without a check.
+
+## Programs from the PC (patch `apps`)
+
+`nuvitool.py --app mods/apps/plasma.c` compiles, loads and runs a program. `mods/apps/nuvi.h` lists what it can use. The color
+demo showed 327 pictures in 10 seconds on our unit. Memory reading runs at 248 kB/s.
+
+| Packet `0xf9` to the nüvi | Answer | Meaning |
+|---|---|---|
+| `LOAD`, u32 offset, bytes | u8 done | write into the program area, 3 MB from `0x11651000` |
+| `CALL`, u32 function, 4 x u32 | u8 1 | run a function once, in the task of the menus |
+| `PEEK`, u32 address, u32 size | the bytes | read memory, 1,024 bytes at most |
+
+The result of the last call is at `0x11e8301c`, the number of finished calls at `0x11e83020`.
+
+A program has full access to the device, also to its flash memory, and the PC side does not check what it does. Run only
+programs that you have read. The program itself is gone after a restart. While it runs, the menus stand still.

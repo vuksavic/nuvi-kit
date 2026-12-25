@@ -7,10 +7,12 @@ Usage: build_mod.py [delay_ms] [out.bin]     (default: 1500 pulls/firmware_log.b
        build_mod.py fast [out.bin]           (default: pulls/firmware_fast.bin)
        build_mod.py clock [out.bin]          (default: pulls/firmware_clock.bin)
        build_mod.py display [out.bin]        (default: pulls/firmware_display.bin)
+       build_mod.py apps [out.bin]           (default: pulls/firmware_apps.bin)
 "row" adds only the Settings row to the patch "verbose". "touch" adds touches from the PC to "row".
 Neither changes anything that runs at startup. "fast" is "touch" without the fixed waits of the startup page.
 "clock" is "fast", and the GPS module sets the clock only when it has a fix.
 "display" is "clock", and the PC can take over the screen and the touches.
+"apps" is "display", and the PC can load programs into RAM, run them and read memory.
 
 Mod 1: boot WARNING screen auto-dismiss timeout, stock 10000 ms.
 Handler 0x100a738e: if (tick_ms() - page->t0 > TIMEOUT) advance();
@@ -51,6 +53,7 @@ RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
 SET_CLOCK = 0x100EA30A
 GPS_FIRST, GPS_TIME = 0x100D408E, 0x100D5A0C      # call for the first GPS message, function that sets the clock from GPS
 MENU_SHOW, SHOW = 0x100766C8, 0x100DF1D2                   # the only place where the menus show what they have drawn
+UI_LOOP, UI_STEP = 0x10076ABA, 0x100A831A                    # after every event, in the task that runs the pages
 PANEL_TOUCH, POST_TOUCH = (0x100783B8, 0x10078466, 0x10078496, 0x100784C2, 0x100784CA), 0x100782A6   # panel code
 STEP_TABLE = 0x103AA5A0               # startup page: ms per step, only read at 0x100936c4
 STEP_WAITS = {0: 1000, 1: 1000, 4: 2000}         # step 2 (3000 ms) is never reached, step 3 waits for the maps
@@ -68,6 +71,7 @@ TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warni
           "fast": "touch without the fixed waits at startup, about 2 seconds faster",
           "clock": "fast, and the GPS sets the clock only when it has a fix, may start more slowly",
           "display": "clock, and the PC can use the screen as a touch display",
+          "apps": "display, and the PC can run programs and open every page, for developers",
           "log": "row plus a startup log on the screen, never tried on a device"}
 
 
@@ -152,7 +156,7 @@ def live_link(fw):
     patch(fw, 0xAD1D6, bl(0x100ED1D6, SET_MODE), bl(0x100ED1D6, code + 0x54))
 
 
-def compile_c(row=False, touch=False, clock=False, display=False):
+def compile_c(row=False, touch=False, clock=False, display=False, apps=False):
     """boot.c -> {symbol: address}, code bytes, bytes of the call table and constants"""
     script = f"""SECTIONS {{
         .text {C_CODE[0]:#x} : {{ *(.text* {".rodata*" if row else ""}) }}
@@ -164,7 +168,7 @@ def compile_c(row=False, touch=False, clock=False, display=False):
         d = Path(d)
         (d / "x.ld").write_text(script)
         run = lambda *a: subprocess.run([str(x) for x in a], check=True, stdout=subprocess.PIPE, text=True).stdout
-        run("clang", *["-DROW_ONLY"] * row, *["-DTOUCH"] * touch, *["-DCLOCK"] * clock, *["-DDISPLAY"] * display, "--target=armv5te-none-eabi", "-mthumb", "-Oz", "-ffreestanding", "-fshort-wchar", "-fno-builtin",
+        run("clang", *["-DROW_ONLY"] * row, *["-DTOUCH"] * touch, *["-DCLOCK"] * clock, *["-DDISPLAY"] * display, *["-DAPPS"] * apps, "--target=armv5te-none-eabi", "-mthumb", "-Oz", "-ffreestanding", "-fshort-wchar", "-fno-builtin",
             "-Wall", "-Werror", "-c", ROOT / "mods/firmware/boot.c", "-o", d / "x.o")
         run("ld.lld", "-e", "0", "-T", d / "x.ld", d / "x.o", "-o", d / "x.elf")
         out = []
@@ -202,7 +206,7 @@ def build_touch():
 
 def replace_code(fw, old, new):
     """Swap our compiled code for a newer build and point every call at it. old, new: from compile_c."""
-    (old_syms, old_code), (syms, code, *second) = old, new
+    (old_syms, old_code, *_), (syms, code, *second) = old, new
     off = C_CODE[0] - BASE
     patch(fw, off, old_code, code[:len(old_code)])
     fw[off:off + len(code)] = code
@@ -211,6 +215,7 @@ def replace_code(fw, old, new):
     for site, name, stock in ((0x10098578, "settings_list", None), (0x10098364, "settings_open", None),
                               (NEW_CODE + 0x2A, "usb_touch", PRODUCT), (0x100D5A40, "gps_clock", SET_CLOCK),
                               (GPS_FIRST, "gps_first", GPS_TIME), (MENU_SHOW, "menu_show", SHOW),
+                              (UI_LOOP, "ui_step", UI_STEP),
                               *((at, "panel_touch", POST_TOUCH) for at in PANEL_TOUCH)):
         if name in syms:
             patch(fw, site - BASE, bl(site, old_syms.get(name, stock)), bl(site, syms[name]))
@@ -238,6 +243,14 @@ def build_display():
     fw = bytearray(image("clock"))
     old = compile_c(row=True, touch=True, clock=True)
     size = replace_code(fw, old, compile_c(row=True, touch=True, clock=True, display=True))
+    fw[-1] = (fw[-1] - sum(fw)) & 0xFF
+    return bytes(fw), size
+
+
+def build_apps():
+    fw = bytearray(image("display"))
+    parts = dict(row=True, touch=True, clock=True, display=True)
+    size = replace_code(fw, compile_c(**parts), compile_c(**parts, apps=True))
     fw[-1] = (fw[-1] - sum(fw)) & 0xFF
     return bytes(fw), size
 
@@ -294,6 +307,50 @@ def check_display(fw):
     assert draw(17000, 0)[0] == [b"\1\0"] and draw(17001, 0xFFFFFFFF)[0] == [redraw, b"\1\0"]
     assert menu(17001) == shown and draw(17001, 0xFFFFFFFF)[0] == [b"\1\0"]
     assert draw(18000, 0, handler=0x100A30DB)[0] == [b"\0\0"] and menu(18000) == shown      # touch calibration is open
+
+
+def check_apps(fw):
+    """Bytes land in the program area only, a call runs once in the page task, and garbage in RAM starts nothing."""
+    pkt, data, page, job, program, size = 0x11E04000, 0x11E05000, 0x11E06000, 0x11E83000, 0x11651000, 0x2FF000
+    entry, clean, forget, post = program + 0x100, 0x1023278C, 0x10232AE0, 0x100770FA
+    ram = {}
+
+    def run(start, stop, now, regs, extra={}):
+        mem = {**ram, **{0x1082BF30 + i: x for i, x in enumerate(struct.pack("<I", page))}}
+        mem.update({at + i: x for at, v in extra.items() for i, x in enumerate(v)})
+        got = []
+        def seen(uc, addr, r):
+            if addr == SEND:
+                got.append(bytes(uc.mem_read(r[3], r[2])))
+            elif addr in (clean, forget, UI_STEP, entry, post):
+                got.append((addr, *r[:4])[:5 if addr == entry else 3 if addr == post else 2 if addr == UI_STEP else 1])
+        _, uc = emulate(fw, start, stop, r4=regs[4] if len(regs) > 4 else 0, regs=regs, bytes_at=mem, seen=seen,
+                        stubs={TICK: now, SEND: 0, PRODUCT: 0, clean: 0, forget: 0, UI_STEP: 0, post: 0, entry: 0x1234})
+        ram.update({job + i: x for i, x in enumerate(uc.mem_read(job, 36))})
+        return got, uc
+
+    def packet(now, body):
+        return run(0x100EFCA6, 0x100EFCAE, now, (0, 0, 0, 0, pkt, pkt + 12), {pkt: struct.pack("<III", 0xF9, len(body), data),
+                   data: body, program - 4: b"\xAA" * 4, program + size: b"\xAA" * 4})
+    step = lambda now: run(UI_LOOP, UI_LOOP + 4, now, (7,))[0]
+    word = lambda i: int.from_bytes(bytes(ram[job + 4 * i + k] for k in range(4)), "little")
+    assert step(100) == [(UI_STEP, 7)]                                   # nothing asked
+    for offset in (0, 2048, size - 2040):
+        got, uc = packet(0, b"LOAD" + struct.pack("<I", offset) + bytes(range(255)) * 8)
+        assert got == [b"\1"] and uc.mem_read(program + offset, 2040) == bytes(range(255)) * 8
+    for offset, n in ((size, 2), (size - 1, 2), (0xFFFFFFFF, 2), (0xFFFFFFFE, 4)):
+        got, uc = packet(0, b"LOAD" + struct.pack("<I", offset) + bytes(n))
+        assert got == [b"\0"] and uc.mem_read(program - 4, 4) == uc.mem_read(program + size, 4) == b"\xAA" * 4
+    call = b"CALL" + struct.pack("<5I", entry | 1, 1, 2, 3, 4)
+    assert packet(5000, call)[0] == [(post, page, 0x73), b"\1"]
+    before = word(8)
+    assert step(5001) == [(clean,), (forget,), (entry, 1, 2, 3, 4), (post, page, 0x73), (UI_STEP, 7)]
+    assert word(7) == 0x1234 and word(8) == before + 1 and step(5002) == [(UI_STEP, 7)]       # once
+    packet(5000, call)
+    assert step(100) == step(5001) == [(UI_STEP, 7)]                     # left over from before a restart
+    assert packet(0, b"PEEK" + struct.pack("<2I", BASE, 1024))[0] == [fw[:1024]]
+    for other in (b"PEEK" + struct.pack("<2I", BASE, 1025), call + b"x", b"CALL" + bytes(4), b"PEEKPEEK"):
+        assert packet(0, other)[0] == []                                 # the stock answer
 
 
 def check_first(stock, fw):
@@ -581,18 +638,19 @@ def emulate(fw, start, stop, r4=0, regs=(), bytes_at={}, stubs={}, seen=lambda *
 
 
 if __name__ == "__main__":
-    display = sys.argv[1:2] == ["display"]
+    apps = sys.argv[1:2] == ["apps"]
+    display = apps or sys.argv[1:2] == ["display"]
     clock = display or sys.argv[1:2] == ["clock"]
     fast = clock or sys.argv[1:2] == ["fast"]
     touch = fast or sys.argv[1:2] == ["touch"]
     row = touch or sys.argv[1:2] == ["row"]
     ms = int(sys.argv[1]) if len(sys.argv) > 1 and not row else 1500
     assert 500 <= ms <= STOCK_MS, "delay_ms must be 500..10000"
-    name = "display" if display else "clock" if clock else "fast" if fast else "touch" if touch else "row" if row else "log"
+    name = "apps" if apps else "display" if display else "clock" if clock else "fast" if fast else "touch" if touch else "row" if row else "log"
     out = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / f"pulls/firmware_{name}.bin"
     stock = image("marker")
     if row:
-        fw, size = build_display() if display else build_clock() if clock else build_fast() if fast else build_touch() if touch else build_row()
+        fw, size = build_apps() if apps else build_display() if display else build_clock() if clock else build_fast() if fast else build_touch() if touch else build_row()
         base = image("verbose")
         changed = {i for i in range(len(fw)) if fw[i] != base[i]}
         code = C_CODE[0] - BASE
@@ -603,7 +661,8 @@ if __name__ == "__main__":
                             *(range(STEP_TABLE - BASE, STEP_TABLE - BASE + 20) if fast else ()),
                             *(range(GPS_FIRST - BASE, GPS_FIRST - BASE + 4) if clock else ()),
                             *(range(C_TABLE[0] - BASE, C_TABLE[1] - BASE) if display else ()),
-                            *(i for at in (MENU_SHOW, *PANEL_TOUCH) for i in range(at - BASE, at - BASE + 4) if display)}
+                            *(i for at in (MENU_SHOW, *PANEL_TOUCH) for i in range(at - BASE, at - BASE + 4) if display),
+                            *(range(UI_LOOP - BASE, UI_LOOP - BASE + 4) if apps else ())}
         print(f"row build: {size} B of new code, {len(changed)} bytes differ from the patch verbose")
     else:
         fw = build(ms)
@@ -628,6 +687,9 @@ if __name__ == "__main__":
         check_touch(fw)
         check_clock(fw)
         print("touches from the PC reach the event queue, refused on the calibration page;\na GPS fix sets the right year")
+    if apps:
+        check_apps(fw)
+        print("programs from the PC run once in the page task")
     if display:
         check_display(fw)
         print("the PC can draw and gets the touches, the menus come back when it stops")

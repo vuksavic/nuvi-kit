@@ -17,6 +17,8 @@
   live.py sound [HZ] [SEC] play a tone, 20-20000 Hz, default 470 Hz for 2 s
   live.py show PICTURE     show a picture until you tap it or press Ctrl-C (needs display firmware)
   live.py desk [SEC]       this PC's clock, load and memory on the nuvi, 0 = until a tap on the lower edge or Ctrl-C
+  live.py page N           open one of the 99 pages, also hidden ones. Some need data and may crash the nuvi (needs apps firmware)
+  live.py app FILE.c [N...] compile a program, run it from RAM, print its result (needs apps firmware and clang)
   live.py menu on|off      open or leave the hidden diagnostics menu
   live.py calibrate        open the touch calibration; tapping the dots replaces the stored one
   live.py test             self-check, no device needed
@@ -26,7 +28,7 @@ then plug the cable in. Exit returns to the normal menus and the link stays up.
 The nuvi shows up as 091e:0003, the same USB id as
 flashing mode, so this tool stops when the product data has no "nüvi 250".
 
-Only storage, menu, health, calibrate, clock set, bright, sound, tap, show and desk change anything: the clock, the mode,
+Only storage, menu, health, calibrate, clock set, bright, sound, tap, show, desk, page and app change anything: the clock, the mode,
 the page shown, the backlight, or whatever the tap hits. Image commands 0x375 and 0x377 write to the nuvi and are never sent.
 On Linux the garmin_gps driver also offers the link as /dev/ttyUSB0 (gpsd can use
 it); the driver is detached while this runs and attached again afterwards.
@@ -281,6 +283,76 @@ def desk(link, seconds=0):
             pass
 
 
+PROGRAM, PROGRAM_SIZE, JOB = 0x11651000, 0x2FF000, 0x11E83000        # as in mods/firmware/boot.c
+OPEN_PAGE, PAGES = 0x10076D51, 0x103A5864                             # 99 entries of 20 bytes, first the handler
+
+
+def ask_app(link, body):
+    link.send(0xF9, body)
+    for p, d in link.packets(3):
+        if p == 0xF9:
+            return d
+        if p == 0xFF:
+            break
+    sys.exit("no answer, or this firmware cannot run programs (needs the patch 'apps')")
+
+
+def peek(link, address, size):
+    return b"".join(ask_app(link, b"PEEK" + struct.pack("<2I", address + i, min(1024, size - i))) for i in range(0, size, 1024))
+
+
+def call(link, function, *args, seconds=5):
+    """Run a function of the firmware or of a loaded program in the task of the menus -> its result.
+    A wrong address or argument crashes the nuvi. A restart cures that, unless the function changed stored data."""
+    done = peek(link, JOB + 32, 4)
+    if ask_app(link, b"CALL" + struct.pack("<5I", function, *(*args, 0, 0, 0, 0)[:4])) != b"\1":
+        sys.exit("the nuvi refused the call")
+    end = time.time() + seconds
+    while time.time() < end:
+        time.sleep(0.05)
+        if peek(link, JOB + 32, 4) != done:
+            return struct.unpack("<i", peek(link, JOB + 28, 4))[0]
+    sys.exit(f"started, but not finished after {seconds} s")
+
+
+def compile_app(path):
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        o, elf, out, ld = (Path(d) / n for n in ("x.o", "x.elf", "x.bin", "x.ld"))
+        ld.write_text(f"SECTIONS {{ . = {PROGRAM:#x}; .all : {{ *(.start) *(.text* .rodata* .data* .bss* COMMON) }} "
+                      "/DISCARD/ : { *(.ARM.* .comment .note*) } }")
+        for c in (["clang", "--target=armv5te-none-eabi", "-mthumb", "-O2", "-ffreestanding", "-fno-builtin", "-fshort-wchar",
+                   "-Wall", "-c", path, "-o", o], ["ld.lld", "-e", "app", "-T", ld, o, "-o", elf],
+                  ["llvm-objcopy", "-O", "binary", elf, out]):
+            if subprocess.run([str(x) for x in c]).returncode:
+                sys.exit(f"{Path(path).name} does not compile")
+        code = out.read_bytes()
+        return code + bytes(-len(code) % 2040)       # whole pieces: a USB packet must not be a multiple of 64 bytes
+
+
+def app(link, path, *args):
+    code = compile_app(path)
+    if len(code) > PROGRAM_SIZE:
+        sys.exit("the program is larger than 3 MB")
+    for i in range(0, len(code), 2040):
+        if ask_app(link, b"LOAD" + struct.pack("<I", i) + code[i:i + 2040]) != b"\1":
+            sys.exit("the nuvi refused the program")
+    if peek(link, PROGRAM, min(len(code), 4096)) != code[:4096]:
+        sys.exit("the program did not arrive intact, not started")
+    print(f"{len(code)} bytes loaded, running")
+    print("result:", call(link, PROGRAM | 1, *args, seconds=90))
+
+
+def page(link, number):
+    if not 0 <= number < 99:
+        sys.exit("the pages are 0 to 98")
+    if number in (91, 94, 95):                       # 91 crashed ours: they read data that the page before them prepares
+        sys.exit(f"page {number} only works when another page opens it, and crashes the nuvi otherwise")
+    handler = struct.unpack("<I", peek(link, PAGES + 20 * number, 4))[0]
+    call(link, OPEN_PAGE, 0, handler, 0)
+
+
 def bright(link, percent):
     if not 7 <= percent <= 100:                  # below 7 the screen is dark
         sys.exit("the brightness must be 7 to 100")
@@ -487,6 +559,31 @@ def test():
         n.sizes.clear()
         assert s.draw(im) == s.draw(im) == [(2, 5, 6)] and n.screen == rgb565(im) and n.sizes == [2048, 0]
     assert n.sizes == [2048, 0, 0] and n.waiting == 0
+    class Runner:                                          # memory and answers like the patch 'apps'
+        def __init__(self):
+            self.mem, self.runs = {JOB + 32 + i: 0 for i in range(4)}, []
+        def send(self, pid, data):
+            assert pid == 0xF9 and len(data) + 12 <= 4096 and (len(data) + 12) % 64
+            kind, v = data[:4], struct.unpack_from("<I", data, 4)[0]
+            self.out = b"\1"
+            if kind == b"PEEK":
+                self.out = bytes(self.mem.get(v + i, 0) for i in range(struct.unpack_from("<I", data, 8)[0]))
+            elif kind == b"LOAD":
+                self.mem.update({PROGRAM + v + i: x for i, x in enumerate(data[8:])})
+            else:
+                self.runs.append(struct.unpack("<5I", data[4:]))
+                self.mem.update({JOB + 28 + i: x for i, x in enumerate(struct.pack("<iI", -7, len(self.runs)))})
+        def packets(self, seconds):
+            yield 0xF9, self.out
+    r = Runner()
+    r.mem.update({PAGES + 60 + i: x for i, x in enumerate(struct.pack("<I", 0x10079C49))})
+    page(r, 3)
+    try:
+        page(r, 91)
+        raise AssertionError("page 91 must be refused")
+    except SystemExit:
+        pass
+    assert r.runs == [(OPEN_PAGE, 0, 0x10079C49, 0, 0)] and call(r, 9, 1, 2, 3, 4) == -7 and r.runs[1] == (9, 1, 2, 3, 4)
     d = struct.pack("<4fHd2d3ffhI", 0, 5, 0, 0, 3, 0, math.radians(10), math.radians(20), 3, 4, 0, 0, 0, 0)
     assert len(d) == 64 and position(d).startswith("3D  10.000000 20.000000  +-5 m  18.0 km/h")
     pixels = struct.pack("<8H", 0xF800, 0x07E0, 0x001F, 0, 0, 0, 0, 0xF800)     # 3x2, stride 8
@@ -599,6 +696,12 @@ def main(a):
     elif cmd == "desk" and len(a) <= 2:
         with Link() as l:
             desk(l, float(a[1]) if len(a) > 1 else 0)
+    elif cmd == "page" and len(a) == 2:
+        with Link() as l:
+            page(l, int(a[1]))
+    elif cmd == "app" and 2 <= len(a) <= 6:
+        with Link() as l:
+            app(l, a[1], *map(int, a[2:]))
     elif cmd == "menu" and a[1:] in (["on"], ["off"]):
         with Link() as l:
             mode = set_mode(l, 3 if a[1] == "on" else 0)

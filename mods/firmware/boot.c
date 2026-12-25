@@ -180,6 +180,63 @@ SECOND static void pc_draw(char *sender, const unsigned *data, unsigned length) 
 }
 #endif
 
+#ifdef APPS
+/* Programs from the PC. They live in the RAM that the firmware reserves for the program of a voice, which reads out street
+names. Nothing is stored: a restart removes them. */
+#define LOAD      0x44414f4c /* "LOAD", u32 offset, bytes. The answer: u8 done */
+#define CALL      0x4c4c4143 /* "CALL", u32 function, 4 arguments. The answer: u8 1, before it runs */
+#define PEEK      0x4b454550 /* "PEEK", u32 address, u32 size up to 1024. The answer: the bytes */
+#define PROGRAM   ((char *)0x11651000)
+#define CLEAN     ((void (*)(void))0x1023278c) /* data cache to memory */
+#define FORGET    ((void (*)(void))0x10232ae0) /* empties the instruction cache */
+#define UI_STEP   ((void (*)(int))0x100a831b)
+enum { PROGRAM_SIZE = 0x2ff000 };
+struct job {
+    unsigned magic, asked;
+    unsigned (*run)(unsigned, unsigned, unsigned, unsigned);
+    unsigned arg[4], result, done; /* the PC reads the last two with PEEK */
+};
+#define JOB ((volatile struct job *)0x11e83000) /* free RAM, see LOG */
+
+/* Replaces a call in the loop of the task that runs the pages, because only that task may change pages and draw. */
+SECOND void ui_step(int state) {
+    if (JOB->magic == CALL) {
+        JOB->magic = 0; /* first, so a crash does not repeat after the restart */
+        if (TICK() - JOB->asked < 2000) {
+            CLEAN();
+            FORGET();
+            JOB->result = JOB->run(JOB->arg[0], JOB->arg[1], JOB->arg[2], JOB->arg[3]);
+            JOB->done++;
+            POST_PAGE(PAGE, 0x73); /* draw */
+        }
+    }
+    UI_STEP(state);
+}
+
+static int app_packet(char *sender, const unsigned *data, unsigned length) {
+    char ok = 1;
+    if (data[0] == PEEK && length == 12 && data[2] <= 1024) {
+        SEND(sender, 0xf9, data[2], (const void *)data[1]);
+        return 1;
+    }
+    if (data[0] == LOAD && length >= 8) {
+        length -= 8;
+        ok = data[1] <= PROGRAM_SIZE && length <= PROGRAM_SIZE - data[1];
+        if (ok)
+            COPY(PROGRAM + data[1], data + 2, length);
+    } else if (data[0] == CALL && length == 24) {
+        COPY((void *)&JOB->run, data + 1, 20);
+        JOB->asked = TICK();
+        JOB->magic = CALL;
+        POST_PAGE(PAGE, 0x73); /* wakes the task */
+    } else {
+        return 0;
+    }
+    SEND(sender, 0xf9, 1, &ok);
+    return 1;
+}
+#endif
+
 void usb_touch(char *sender, int id) {
     const struct packet *p = (const struct packet *)(sender - sizeof(struct packet));
     const struct touch *t = p->data;
@@ -188,6 +245,10 @@ void usb_touch(char *sender, int id) {
         pc_draw(sender, (const unsigned *)t, p->length);
         return;
     }
+#endif
+#ifdef APPS
+    if (p->length >= 8 && app_packet(sender, (const unsigned *)t, p->length))
+        return;
 #endif
     if (p->length != 10 || t->magic != 0x43554f54) { /* "TOUC" */
         SEND_PRODUCT(sender, id);

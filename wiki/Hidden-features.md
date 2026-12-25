@@ -22,6 +22,69 @@ The hold does not check for the battery icon, so it should also work with a cabl
 
 In the code: handler `0x1008d31c`, the 5,000 ms at `0x1008d460`, page `0x100a1c56`.
 
+## Crash reports and memory (confirmed)
+
+Open the map, tap the speed field at the lower left for the trip computer, then **hold the speedometer for 5 seconds**. The
+area is x 28 to 178 and y 0 to 134 (`0x100a4138`, page `0x1007d788`). `Next` goes through five lists:
+
+| List | Shows |
+|---|---|
+| Shutdowns | every crash and low battery event, with a date if the clock was set |
+| Stacks | a number for each task, probably its free stack |
+| TSK Mem. Statistics | the 8 MB heap. Ours used 0.6 MB |
+| Nonvol Info | the memory for settings |
+| Message Banners | empty on our unit |
+
+Tap a `Data Abort` entry to see all processor registers at the crash and the firmware version. `r15` is the address where it
+happened. This shows where a broken patch crashed. `Del` removes reports, `Reset` in the stack list was not tried.
+
+## Erasing all user data (from the code)
+
+A touch in the lower right corner (x over 220, y over 180) while the startup page is visible asks "Do you really want to
+erase all user data?" (`0x10093664`). Keep fingers off that corner during a start.
+
+## Satellite page (confirmed)
+
+A tap on the signal bars in the main menu opens a page with a compass and satellites (`0x100871bc`), if the file
+`Garmin/dev_config.xml` on the drive or the SD card says so. It also shows position, speed and elevation. No patch is needed.
+The parser is at `0x1015d840`. This file worked on the internal drive:
+
+```xml
+<?xml version="1.0"?>
+<start><dev_flag><gps_page_enable>1</gps_page_enable></dev_flag></start>
+```
+
+The parser also knows `prod_str`, `full_map_rgn_num`, `rgnl_map_rgn_num`, `gbl_unit` and `utl_assert_on`. We found no code that
+uses the last four. Leave out `prod_str`: it is stored in the settings for good. After 7 days the firmware deletes the file.
+
+## Recording and replaying drives (from the code)
+
+The pages "Logging Control" (`0x1008c898`) and "Play Log" (`0x1008d09c`) record a drive and play it back on the map: GPS,
+routes and traffic, from a chosen time. The recordings are folders in `Garmin/Logs`, with `gps.bin` in each. That file has
+blocks with a header of 48 bytes that starts with `BEGN`, followed by records of 28 bytes that start with `$$$$`.
+
+Nothing opens these pages. The firmware has a table of all 99 pages at `0x103a5864` (20 bytes each, first the handler), and two
+functions that step through it (`0x100780d0`, `0x10078100`). No code calls them either. The patch `apps` opens any page by its
+number: 92 is "Logging Control", 93 the list "Select a Log to Playback". Both were opened on our unit. "Start Recording"
+is gray without a GPS fix, "Start Playback" without a recorded log.
+
+Pages 91, 94 and 95 read data that another page prepares. Page 91, a drop-down list, crashed the nüvi when it was opened
+alone. It restarted by itself to the main menu, but its USB link stayed off until the next start. `nuvitool.py` refuses these
+three. Other pages were not checked for this.
+
+## Program files (from the code)
+
+The firmware can load machine code from a file. It was made for voices that read out street names.
+
+- `0x1016b3f0` reads `dllimg.bin` from a voice package to `0x11650584`, at most 3 MB, and calls the address in its first word.
+  The second word is the size it needs. The function table for the program is at `0x116503b0`.
+- 4 MB from `0x11950654` seem to be reserved for its data.
+- Before that, the package needs a `dllinfo.txt` with names and a file `IMGEND.tst`. We saw no signature check, but have not
+  followed every step.
+- The processor is an ARM926. It cannot forbid running code from RAM. `0x10232b04` clears its instruction cache.
+
+A device without such a voice does not use these 7 MB. The patch `apps` puts programs from the PC there.
+
 ## Touch calibration (seen by accident)
 
 For taps that land in the wrong place. Turn the nüvi off, then hold the power switch for about 30 seconds without a
