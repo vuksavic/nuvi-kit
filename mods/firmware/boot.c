@@ -12,6 +12,7 @@ typedef unsigned short u16;
 #define SEND_PRODUCT ((void (*)(void *, int))0x100f2759)
 #define POST_TOUCH ((void (*)(int, const unsigned *, const u16 *))0x100782a7) /* what the touch panel code calls */
 #define SET_CLOCK ((int (*)(unsigned))0x100ea30b)
+#define GET_CLOCK ((int (*)(unsigned *))0x100ea2c9) /* 0 if the clock chip is unreadable */
 #define PAGE_DATA (*(char **)(*(char **)0x1082bf30 + 0xc))
 #define MAP_STATE (*(unsigned char *)0x10b68e0c)  /* what 0x101148fe returns: 3 loading, 4 done */
 #define MAP_PART  (*(u16 *)0x10b68e14)
@@ -268,17 +269,13 @@ fix sets the clock, with seconds since 1989-12-31. Right until November 2038. */
 int gps_clock(unsigned t) {
     if (t < 946771200) /* 2020-01-01 */
         t += 1024 * 7 * 86400;
+#ifdef CLOCK
+    /* Without a fix this is the time of the GPS module's own clock. It is wrong after the module lost power, and then long
+    ago. The nüvi's clock can only be behind: after a power-off it goes on from the time when it was last set. */
+    unsigned now;
+    if (*(volatile u16 *)0x1092feba < 3 && GET_CLOCK(&now) && t <= now)
+        return 1;
+#endif
     return SET_CLOCK(t);
 }
-
-#ifdef CLOCK
-/* The first message of the GPS module after a start. Stock copies its time to the clock without checking for a fix,
-and a module without the right time then sets a wrong date. The startup waits up to 4 s for the flag, so set it either way. */
-void gps_first(unsigned seconds_lo, unsigned seconds_hi, int week, int leap) {
-    if (*(volatile u16 *)0x1092feba >= 3) /* the limit that stock uses for all later messages */
-        ((void (*)(unsigned, unsigned, int, int))0x100d5a0d)(seconds_lo, seconds_hi, week, leap);
-    else
-        *(volatile char *)0x109300f2 = 1;
-}
-#endif
 #endif

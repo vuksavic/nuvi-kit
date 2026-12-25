@@ -396,7 +396,7 @@ def parser():
     add("--flash", flash, "write FILE to the main firmware region (14)", metavar="FILE")
     add("--import", import_firmware, "take the stock firmware out of your GUPDATE.GCD or SD card dump (rgn14.bin)", metavar="FILE")
     add("--patch", patch, "make modified firmware from your stock firmware, alone: list the patches", nargs="*", metavar=("NAME", "OUT"))
-    add("--build", build, "for developers: compile the patches again, needs clang: row, touch (row plus remote control), fast (touch with a shorter start), clock (fast, GPS sets the clock only with a fix), display (clock, PC can use the screen), apps (display, PC can run programs) or log (startup log, untested)", nargs="+", metavar=("KIND", "OUT"))
+    add("--build", build, "for developers: compile the patches again, needs clang: row, touch (row plus remote control), fast (touch with a shorter start), clock (fast, GPS sets the clock back only with a fix), display (clock, PC can use the screen), apps (display, PC can run programs) or log (startup log, untested)", nargs="+", metavar=("KIND", "OUT"))
     add("--sd-check", sd_check, "is this card set to start LOADER?", metavar="CARD")
     add("--sd-backup", sd_backup, "copy the firmware dump and logs from the card to pulls/", metavar="CARD")
     add("--sd-arm", sd_arm, "start LOADER at the next power-on", metavar="CARD")

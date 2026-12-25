@@ -24,13 +24,9 @@ still waiting for a real GPS fix.
 2007-04-01 in stock and 2026-11-15 with the year fix. We do not know if that is a default or an old stored week.
 `--clock set` corrects the clock until the next start. A real fix should correct the module too (not yet seen).
 
-**Fix in the patch `clock`:** the first message sets the clock only with a fix (type 3 or higher, the limit stock uses for
-all later messages). Without one the clock chip keeps running from the last right time. The startup waits up to 4 seconds
-for the flag at `0x109300f2` (`0x100d3a64`), so the patch sets it in both cases. On our unit the clock stayed right over one
-restart without a fix, but the module had the right time in that run, so the case that the patch is for is only emulated.
-
-The patch also ignores a right time without a fix. After the flash of `display` the clock was 853 seconds behind while the
-module had the right time. `--clock set` corrected it.
+**Fix in the patch `clock`:** without a fix (type below 3, the limit that stock uses for all later messages), a GPS time only
+counts if it is later than the clock. The wrong date above is then ignored, and a clock that fell behind after a
+[power-off](#wrong-time-after-a-power-off) is corrected at the start. A time with a fix always counts. Emulated, not run on a device yet.
 
 Open: after an earlier flash the clock was 632 seconds ahead, at normal speed. It had been right before. We do not know why.
 
@@ -67,5 +63,5 @@ On our unit the chip loses its time when the nüvi is fully off. The clock then 
 by the time since the last setting. Two starts in a row did this, and the saved value read from memory matched to the second. A
 restart without a power-off keeps the right time.
 
-The GPS module kept the right time through the same power-offs, also without a fix. The patch `clock` ignores it until there is a
-fix, so with that patch the clock stays wrong indoors. `nuvitool.py --clock set` corrects it until the next power-off.
+The GPS module kept the right time through the same power-offs, also without a fix. The patch `clock` uses that. Without the
+patch, `nuvitool.py --clock set` corrects the clock until the next power-off.

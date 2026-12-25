@@ -10,7 +10,7 @@ Usage: build_mod.py [delay_ms] [out.bin]     (default: 1500 pulls/firmware_log.b
        build_mod.py apps [out.bin]           (default: pulls/firmware_apps.bin)
 "row" adds only the Settings row to the patch "verbose". "touch" adds touches from the PC to "row".
 Neither changes anything that runs at startup. "fast" is "touch" without the fixed waits of the startup page.
-"clock" is "fast", and the GPS module sets the clock only when it has a fix.
+"clock" is "fast", and without a fix the GPS module can only set the clock forward.
 "display" is "clock", and the PC can take over the screen and the touches.
 "apps" is "display", and the PC can load programs into RAM, run them and read memory.
 
@@ -50,8 +50,8 @@ C_CODE, C_TABLE = (0x101F40E8, 0x101F438C), (0x101F4394, 0x101F461A)    # start,
 CALLS, LOG = 50, 0x11E80000            # LOG: free RAM, see boot.c
 SCRATCH = 0x11E04000                  # free memory in the emulator
 RESTART, SET_MODE, CABLE_IN = 0x100E7D66, 0x1015E4B6, 0x100E6E50
-SET_CLOCK = 0x100EA30A
-GPS_FIRST, GPS_TIME = 0x100D408E, 0x100D5A0C      # call for the first GPS message, function that sets the clock from GPS
+SET_CLOCK, GET_CLOCK = 0x100EA30A, 0x100EA2C8
+GPS_FIRST = 0x100D408E                            # sets the clock from the first GPS message
 MENU_SHOW, SHOW = 0x100766C8, 0x100DF1D2                   # the only place where the menus show what they have drawn
 UI_LOOP, UI_STEP = 0x10076ABA, 0x100A831A                    # after every event, in the task that runs the pages
 PANEL_TOUCH, POST_TOUCH = (0x100783B8, 0x10078466, 0x10078496, 0x100784C2, 0x100784CA), 0x100782A6   # panel code
@@ -69,7 +69,7 @@ PATCHES = ROOT / "mods/patches"
 TITLES = {"marker": "stock, only shown as version 5.99", "verbose": "short warning screen, live link on plug-in, storage command, startup status",
           "row": "verbose plus a Service row in Settings", "touch": "row plus remote control from the PC and the right year from GPS",
           "fast": "touch without the fixed waits at startup, about 2 seconds faster",
-          "clock": "fast, and the GPS sets the clock only when it has a fix, may start more slowly",
+          "clock": "fast, and without a fix the GPS module can only set the clock forward, so its wrong dates are ignored",
           "display": "clock, and the PC can use the screen as a touch display",
           "apps": "display, and the PC can run programs and open every page, for developers",
           "log": "row plus a startup log on the screen, never tried on a device"}
@@ -214,7 +214,7 @@ def replace_code(fw, old, new):
         fw[C_TABLE[0] - BASE:C_TABLE[0] - BASE + len(more)] = more
     for site, name, stock in ((0x10098578, "settings_list", None), (0x10098364, "settings_open", None),
                               (NEW_CODE + 0x2A, "usb_touch", PRODUCT), (0x100D5A40, "gps_clock", SET_CLOCK),
-                              (GPS_FIRST, "gps_first", GPS_TIME), (MENU_SHOW, "menu_show", SHOW),
+                              (MENU_SHOW, "menu_show", SHOW),
                               (UI_LOOP, "ui_step", UI_STEP),
                               *((at, "panel_touch", POST_TOUCH) for at in PANEL_TOUCH)):
         if name in syms:
@@ -355,17 +355,28 @@ def check_apps(fw):
 
 def check_first(stock, fw):
     """First GPS message after a start: what goes to the clock, and is the flag set that the startup waits for?"""
-    def after(image, fix, week, second):            # GPS week modulo 1024, second of that week as a double
+    since = lambda text: int((datetime.fromisoformat(text) - datetime(1989, 12, 31)).total_seconds())
+
+    def after(image, fix, week, second, clock="2026-12-25 16:00:00"):      # GPS week modulo 1024, second of the week
         lo, hi = struct.unpack("<2I", struct.pack("<d", second))
         mem = {0x1092FEBA: fix, 0x1092FEBB: 0, 0x109300F2: 0}
-        calls, uc = emulate(image, GPS_FIRST, GPS_FIRST + 4, regs=(lo, hi, week, 0), stubs={SET_CLOCK: 1}, bytes_at=mem)
+        got = []
+        def seen(uc, addr, r):
+            if addr == GET_CLOCK and clock:
+                uc.mem_write(r[0], struct.pack("<I", since(clock)))
+            elif addr == SET_CLOCK:
+                got.append(str(datetime(1989, 12, 31) + timedelta(seconds=r[0])))
+        _, uc = emulate(image, GPS_FIRST, GPS_FIRST + 4, regs=(lo, hi, week, 0), bytes_at=mem, seen=seen,
+                        stubs={SET_CLOCK: 1, GET_CLOCK: int(bool(clock))})
         assert uc.mem_read(0x109300F2, 1)[0] == 1
-        return [str(datetime(1989, 12, 31) + timedelta(seconds=r[0])) for _, r in calls]
+        return got
     lost, right = (397, 0), (402, 5 * 86400 + 61200)       # what our module said without a fix; Friday 17:00
     for fix in range(6):
         assert after(stock, fix, *lost) == ["2007-04-01 00:00:00"]
         assert after(fw, fix, *lost) == (["2026-11-15 00:00:00"] if fix >= 3 else [])
-        assert after(fw, fix, *right) == (["2026-12-25 17:00:00"] if fix >= 3 else [])
+        assert after(fw, fix, *right) == after(fw, fix, *right, clock=None) == ["2026-12-25 17:00:00"]
+        for clock in ("2026-12-25 17:00:00", "2026-12-25 17:10:32"):       # without a fix never back
+            assert after(fw, fix, *right, clock) == (["2026-12-25 17:00:00"] if fix >= 3 else [])
 
 
 def startup_ms(fw, start_state, maps=4, tasks=1):
@@ -403,7 +414,7 @@ def check_clock(fw):
     """What the first GPS fix writes to the clock chip."""
     def after(image, date):
         t = int((date - datetime(1989, 12, 31)).total_seconds())
-        (_, r), = emulate(image, 0x100D5A40, 0x100D5A44, regs=(t,), stubs={SET_CLOCK: 1})[0]
+        (_, r), = emulate(image, 0x100D5A40, 0x100D5A44, regs=(t,), stubs={SET_CLOCK: 1}, bytes_at={0x1092FEBA: 3, 0x1092FEBB: 0})[0]
         return datetime(1989, 12, 31) + timedelta(seconds=r[0])
     weeks = timedelta(weeks=1024)
     for date in (datetime(2019, 4, 7), datetime(2026, 12, 25, 17, 6, 14), datetime(2038, 11, 20)):
@@ -659,7 +670,6 @@ if __name__ == "__main__":
                             *(range(NEW_CODE + 0x2A - BASE, NEW_CODE + 0x2E - BASE) if touch else ()),
                             *(range(0x95A40, 0x95A44) if touch else ()),
                             *(range(STEP_TABLE - BASE, STEP_TABLE - BASE + 20) if fast else ()),
-                            *(range(GPS_FIRST - BASE, GPS_FIRST - BASE + 4) if clock else ()),
                             *(range(C_TABLE[0] - BASE, C_TABLE[1] - BASE) if display else ()),
                             *(i for at in (MENU_SHOW, *PANEL_TOUCH) for i in range(at - BASE, at - BASE + 4) if display),
                             *(range(UI_LOOP - BASE, UI_LOOP - BASE + 4) if apps else ())}
@@ -695,7 +705,7 @@ if __name__ == "__main__":
         print("the PC can draw and gets the touches, the menus come back when it stops")
     if clock:
         check_first(stock, fw)
-        print("the first GPS message sets the clock only with a fix")
+        print("without a fix the first GPS message sets the clock forward only")
     if fast:
         for old, new in check_fast(stock, fw):
             print(f"startup page with the maps already loaded: {old} -> {new} ms")

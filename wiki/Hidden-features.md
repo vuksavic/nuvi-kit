@@ -72,6 +72,21 @@ Pages 91, 94 and 95 read data that another page prepares. Page 91, a drop-down l
 alone. It restarted by itself to the main menu, but its USB link stayed off until the next start. `nuvitool.py` refuses these
 three. Other pages were not checked for this.
 
+## Store demo (from the code)
+
+Garmin's shop units played a movie. The code is still in this firmware:
+
+- Page 8 (`0x1007c872`) plays the movie from flash region 51. Page 9 (`0x1007ca94`) says "Demo Active" and counts down until the
+  movie restarts. There is also a text for the setup of "your in-store demo unit".
+- `0x100a8214` opens page 9 when the counter at `0x10872060` passes 60. A negative counter means off.
+- On our unit the counter is -1 and the version list says `VERDEMO Demo Not Found`, so there is no movie to play. What switches
+  the demo on has not been found.
+
+## Voice test (from the code)
+
+`0x101911b6` reads `Garmin/Voice/test/test.txt` and hands the text to the voice. It runs instead of one of the normal
+announcements (number 14), and only with a voice that can read any text. The voices on our unit are recordings, so it does nothing there.
+
 ## Program files (from the code)
 
 The firmware can load machine code from a file. It was made for voices that read out street names.
