@@ -83,9 +83,17 @@ code that uses them:
 | `0x103f` | routes, 14 places |
 | `0x101c` | points that belong to routes, one record each |
 | `0x101e` | 60 rows of 20 bytes, one per task, probably the stack use on the diagnostics page |
+| `0x1020`, `0x1124` to `0x1126` | map profiles 0 to 3, 150 bytes each. Byte 1 is the view (0 north up, 1 track up, 3 3D), byte 2 the map detail (-2 least to 2 most) |
+| `0x1104`, `0x1116` to `0x1118` | per map profile, one byte for each kind of map object, 76 kinds. Probably 0 off, 1 automatic, larger numbers a zoom level. Default at `0x103f9104` |
+| `0x1105`, `0x111d` to `0x111f` | the same with 31 kinds, default at `0x103f923c` |
+| `0x1103`, `0x110f` to `0x1111` | per map profile, 140 bytes saved when a map closes. Content not decoded |
 | `0x1163` | map unlock codes, private |
 | `0x118c` | list of the maps found |
 | `0x119c` | proximity alerts and tour guide |
+
+The Map settings page changes view and detail of profile 0 only. The three map descriptions found in the image all use profile 0 as well, so what profiles 1 to 3
+are for is open. `0x1012c5b2(option, profile, -1, value, 0, 1)` changes a stored profile (profile 4 means all four). Option `0x2a` sets one of the 76 kinds and `0x2e` one
+of the 31. No call with `0x2e` was found, and the one with `0x2a` changes only the open map.
 
 `nuvitool.py --backup FOLDER` copies regions 5, 13, 16, 34 and 45 to the PC (patch `apps`). It only reads. **Keep the copy of
 region 13 private**, it holds map unlock codes and favorites. We have not tried to write a backup back.
