@@ -115,6 +115,18 @@ second** and started again at the end. A tone in the sound record was heard too.
 **Do not open page 8 on a unit you use: it resets the main settings.** The demo loads shop defaults (`0x1007c300`, `0x10077632`) over the
 settings block that is stored as record `0x100c`, including the byte that says the first setup is done. After the next start ours asked for
 the locale, as if it were new. The record had been saved with that byte at 0. The other kinds of records in region 13 were still there.
+Known bytes of record `0x100c`:
+
+| Byte | Content |
+|---|---|
+| `0x0c` | brightness in use, 7 to 100. `0x34`, `0x35`, `0xa8` and `0xa9` keep it for day or night, with and without outside power |
+| `0x0f` | color mode: 0 day, 1 night, 2 automatic |
+| `0x1c` | usage mode: 0 automobile, 5 bicycle, 4 pedestrian |
+| `0x22` | safe mode (probably) |
+| `0x36` | first setup done |
+| `0x78`, `0x79` | volume, muted |
+| `0x7a` | time zone |
+
 `live.py page 8` therefore refuses. Save region 13 first if you want to try it another way.
 
 What happened on ours: the file was in `Garmin/Demo` on an SD card. The first time the nüvi asks for the place of

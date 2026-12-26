@@ -7,11 +7,12 @@
   unknown.
 - Why does the clock chip lose its time when our unit is fully off? The effect is explained in [Clock and GPS](Clock-and-GPS.md).
   The old battery is one suspect. The clock being 632 seconds ahead once is still unexplained.
-- What is in region 41? Nothing we tried can read it.
-- What are sensor channels 4, 5, 8 and 9? Which one is the battery?
+- Region 41 is the flash copy of the settings ([The device](The-device.md)). Why can nothing read it? Older versions of settings may still be in it.
+- What is sensor channel 8 connected to? The firmware ignores it.
 - Which power switch direction counts for flashing mode?
 - What do the 9 seconds that an SD card with a map adds to the start go to? See [Startup](Startup.md).
-- Which script do the fonts `Garmin/ExtData/006-D0952-01.bin` to `-04.bin` hold? We have none of them.
+- The fonts `Garmin/ExtData/006-D0952-01.bin` to `-04.bin` are `DFHeiW5-A`, `DFPHSGothic-W3`, `DFKGothic-Md` and `DFPHeiMedium-UN` (`0x10400cc8`,
+  `0x104dba40`). By their names: Chinese, Japanese, Korean, Chinese. We have none of them. Which one is for simplified Chinese?
 - Does dragging work in the PC display mode (`--desk`)? The code for it is in, but we have not tried it.
 
 ## Not tried yet

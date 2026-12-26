@@ -27,7 +27,7 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 | 17 | `0x3685000` | voices |
 | 34 | `0x20000` | 16 bytes: mark that ties it to region 13, battery voltage calibration (two floats), switch for the language list |
 | 45 | `0x20000` | crash report, moved into the settings at the next start. Normally empty |
-| 41 | `0x200000` | unknown. Neither LOADER nor the read function of the firmware can read it |
+| 41 | `0x200000` | the flash copy of region 13, see below. Neither LOADER nor the read function of the firmware can read it |
 | 43 | `0x20000` | X-Loader software 2.50 |
 | 48 | `0x5d800000` | internal drive, with the flash translation layer (FTL) |
 | 49 | `0x5bb5d000` | detailed map |
@@ -47,6 +47,17 @@ Region 34 of our unit has no voltage calibration. The firmware then uses fixed v
 The bootloader is region 5: all 169,216 used bytes of the region are in Garmin's decrypted boot file. In the
 update that file has the stream number 8, which some notes call "region 8". We never write it: it is the way back after a bad flash.
 
+**Region 13 is not flash, it is RAM** at `0x10720000` (from the code). Its flash copy is region 41, which the firmware calls `nvnand`:
+
+- Region 41 is a log. Each flash page holds one page of region 13. Its spare bytes hold the page's place, a growing number, checksums
+  of the data and of the tag, and a code that can repair errors (`0x100e5aa4`, `0x100e5b38`).
+- At the start `0x100e60d0` reads all tags and puts the newest valid version of each page into RAM.
+- `0x100e6878` writes only the pages that changed. When space is short, `0x100e6694` moves the oldest pages and erases their block.
+- A changed setting is first only in RAM. Most changes wake another task that writes them, so a hang can lose the last ones.
+
+The table at `0x103c4dbc` gives the order in flash: 43, 5, 16, 34, 41, 45, 14, 15, with sizes in units of 4 KB. The sizes of the regions we
+could read match it.
+
 `nuvitool.py --backup FOLDER` copies regions 5, 13, 16, 34 and 45 to the PC (patch `apps`). It only reads. **Keep the copy of
 region 13 private**, it holds map unlock codes and favorites. We have not tried to write a backup back.
 
@@ -54,7 +65,9 @@ region 13 private**, it holds map unlock codes and favorites. We have not tried 
 
 Packet `0x3f4` reads ten sensor channels. On our unit with the cable in: channel 2 about 3.3 V, channels
 4 to 9 between 1.5 and 2.0 V, channels 0, 1 and 3 near 0. From the code (`0x100dc7cc`): 0, 1 and 3 are the touch screen, 2 is the USB ID pin, 6 is Temp 1,
-7 probably the second temperature. We do not know 4, 5, 8 and 9. The service page
+7 the second temperature. 4 and 5 use the same two inputs as 0 and 1 but switch the touch screen differently (`0x100e6dc2`): they measure the
+resistance of its two layers, 400 and 550 ohm if there is no reading. 9 is the supply voltage of the service page, behind a divider: real
+mV = 19360 / 8060 * reading, about 3.5 to 5.2 V. The code ignores 8. The service page
 shows two temperatures, supply voltage, battery state and charge current. See
 [Hidden features](Hidden-features.md).
 
