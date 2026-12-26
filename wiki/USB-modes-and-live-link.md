@@ -22,6 +22,10 @@ Linux binds its `garmin_gps` driver and offers `/dev/ttyUSB0`. Our tools take th
   (`0x100e0312`).
 - Event `0x130` in `0x1005673e` handles a change. With state 9 or in diagnostics it starts USB without a
   restart (`0x100ed048`). With state 10 it restarts with reason `0xb` (`0x100ed008`).
+- The state comes from the voltage on the ID pin of the USB socket (table `0x103c40f4`). Diagnostics shows voltage and name, 3.30 V and
+  "USB Type-B" with a normal cable. The other names: USB Type-A 0 to 0.11 V, GXM30 0.19 to 0.41, OEM Mount 0.49 to 0.71, Serial Master
+  0.79 to 1.01, Serial Slave 1.39 to 1.60, Power Cable 1.99 to 2.20, USB Factory 2.59 to 2.80. "USB Factory" is state 9, so such a cable
+  should give the live link on the stock firmware (not tried). We found no code that uses the serial states.
 - `0x10b41b0d` is 1, storage, only after reason `0xb`. Otherwise the firmware speaks Garmin packets.
 
 What we saw on the unit:

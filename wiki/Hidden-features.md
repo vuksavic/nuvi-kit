@@ -93,8 +93,8 @@ Garmin's shop units played a movie. The code is still in this firmware:
 - Page 8 (`0x1007c872`) plays the movie from flash region 51. Page 9 (`0x1007ca94`) says "Demo Active" and counts down until the
   movie restarts. There is also a text for the setup of "your in-store demo unit".
 - `0x100a8214` opens page 9 when the counter at `0x10872060` passes 60. A negative counter means off.
-- On our unit the counter is -1 and the version list says `VERDEMO Demo Not Found`, so there is no movie to play. What switches
-  the demo on has not been found.
+- On our unit the counter is -1 and the version list says `VERDEMO Demo Not Found`, so there is no movie to play. The
+  demo starts when a map or demo volume begins with the letters `GDEMO` (`0x10160434`, not tried).
 
 ## Voice test (from the code)
 
@@ -123,6 +123,25 @@ cable. Dots appear near the edges.
 
 `nuvitool.py --calibrate` should open it too (not tried).
 
+## Usage log (decoded)
+
+`Garmin/Diag/sys_log.bin` holds one sample per minute of use: battery state, temperature and voltage, plus the time of every
+start. On our unit it goes back to 2008. **It shows when the nüvi was used, so keep it private.**
+
+- Header, 32 bytes: u32 end of the first half in bits, u32 end of the second half, u32 start time, u32 number of samples, u32
+  interval (60 s), u32 file size, u16 lowest and u16 highest mV, a zero byte, byte bits per sample (18), byte 1 = first half in use.
+- Then a stream of bits, lowest bit first. If the next 3 bits are 7, it is a start marker of 32 bits: time = `(value >> 1) & ~3`, in
+  seconds since 1989-12-31 UTC.
+- Otherwise a sample: 3 bits state, 8 bits temperature in C (signed), 7 bits voltage, mV = 3500 + n * 1700 / 128.
+- States: 0 charging, 1 "NTC Fault" (ours at 40 C and more), 2 on battery, 3 charged, 4 bad battery.
+
+The code is at `0x100e77a8` and `0x100e79d2`. What writes `batt_log.bin` next to it is unknown.
+
+## Help pages (from the code)
+
+The help texts are plain files, `Garmin/Help/<language>/NN_*.gml`, opened by their two digits (`0x10087588`). The format is
+like simple HTML. Own text in such a file should show up on the nüvi. We have not tried it.
+
 ## Tools
 
 Picture Viewer, Calculator, Currency Converter, Unit Converter and World Clock are in the Tools menu, behind the down arrow.
@@ -147,6 +166,7 @@ table does not prove that the feature works here.
 
 | Theme | Examples |
 |---|---|
+| Aircraft | runways, taxiways, helipads, voice names for terrain and traffic warnings ("pull up", "sink rate") |
 | Boats | buoys, light characters, IALA regions, depths, tides, anchorages, marinas, VHF bands |
 | Trucks | truck stops, scales, washes, parking. Usage modes automobile, truck, bicycle, pedestrian, off road |
 | Media | slide show, movie player texts, a full JPEG decoder, Ogg Vorbis |

@@ -32,6 +32,10 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 | 48 | `0x5d800000` | internal drive, with the flash translation layer (FTL) |
 | 49 | `0x5bb5d000` | detailed map |
 
+The firmware has names for more regions (`0x103b05ac`), which our unit does not use: 10 Suppmap, 21 and 22 Suppmap1 and 2, 46 custom POI,
+50 and 76 dealer database and POI, 51 store demo, 77 a second map, 245 remote software, 247 GXM30, 248 GTM20. It has no name for
+34 and 41.
+
 The bootloader is region 5: all 169,216 used bytes of the region are in Garmin's decrypted boot file. In the
 update that file has the stream number 8, which some notes call "region 8". We never write it: it is the way back after a bad flash.
 
