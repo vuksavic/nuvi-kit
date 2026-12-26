@@ -378,7 +378,7 @@ def compile_app(path):
         return code + bytes(-len(code) % 2040)       # whole pieces: a USB packet must not be a multiple of 64 bytes
 
 
-def app(link, path, *args):
+def load_app(link, path):
     code = compile_app(path)
     if len(code) > PROGRAM_SIZE:
         sys.exit("the program is larger than 3 MB")
@@ -388,6 +388,10 @@ def app(link, path, *args):
     if peek(link, PROGRAM, min(len(code), 4096)) != code[:4096]:
         sys.exit("the program did not arrive intact, not started")
     print(f"{len(code)} bytes loaded, running")
+
+
+def app(link, path, *args):
+    load_app(link, path)
     print("result:", call(link, PROGRAM | 1, *args, seconds=90))
 
 
@@ -743,6 +747,10 @@ def main(a):
     elif cmd == "desk" and len(a) <= 2:
         with Link() as l:
             desk(l, float(a[1]) if len(a) > 1 else 0)
+    elif cmd == "panel" and len(a) <= 2:
+        import panel
+        with Link() as l:
+            panel.run(l, *a[1:])
     elif cmd == "page" and len(a) == 2:
         with Link() as l:
             page(l, int(a[1]))

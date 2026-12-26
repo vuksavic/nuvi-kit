@@ -400,6 +400,7 @@ def parser():
     add("--sound", lambda a: live("sound", *a.sound), "running nüvi: play a tone, default 470 Hz for 2 seconds", nargs="*", metavar=("HZ", "SECONDS"))
     add("--show", lambda a: live("show", a.show), "running nüvi: show a picture until you tap it (needs the display firmware)", metavar="PICTURE")
     add("--desk", lambda a: live("desk", a.desk), "running nüvi: this PC's clock, load and memory, 0 = until a tap on the lower edge (needs the display firmware)", nargs="?", const=0, type=float, metavar="SECONDS")
+    add("--panel", lambda a: live("panel", *[a.panel] if a.panel else []), "running nüvi: a cockpit of this PC, the music and a departures board, tap to change. FILE: lines like 14:30 Dentist | note (needs the apps firmware and clang)", nargs="?", const="", metavar="FILE")
     add("--page", lambda a: live("page", a.page), "running nüvi: open one of the 99 pages, also hidden ones. Some may crash it (needs the apps firmware)", type=int, metavar="N")
     add("--backup", lambda a: live("backup", a.backup), "running nüvi: copy the bootloader, the settings and the startup picture to a folder. Keep it private (needs the apps firmware)", metavar="FOLDER")
     add("--app", lambda a: live("app", *a.app), "running nüvi: compile a C program and run it from RAM (needs the apps firmware and clang)", nargs="+", metavar=("FILE", "NUMBER"))
@@ -512,6 +513,7 @@ def gui():
             self.rows(left, [
                 ("Device info", ["--info"], ("running",), "Product, versions and maps"),
                 ("Desk display", ["--desk"], ("running",), "This PC's clock, load and memory on the nüvi, until you press Stop. Needs the display firmware."),
+                ("Desk panel", ["--panel"], ("running",), "Cockpit, music and departures of this PC. Tap the nüvi to change. Needs the apps firmware and clang."),
                 ("Remote control", ["--remote"], ("running",), "Live screen, click to touch. Needs the touch firmware."),
                 ("Screenshot", ["--screenshot"], ("running",), "Saved in pulls/shots"),
                 ("Startup picture", ["--splash"], ("running",), "Saves the current one as PNG"),
