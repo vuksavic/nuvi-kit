@@ -29,6 +29,31 @@ static inline int gps_satellites(void) { /* how many it receives */
     return n;
 }
 
+/* Files, as the firmware uses them for its own. Paths are like L"0:/Garmin/Apps/x.sav", 1: is the SD card.
+   mode 1 reads, 0x1a makes a new file or empties the old one. OPEN_FILE gives 0 if it worked, the others the number of bytes.
+   Writing is emulated only, it has not run on a unit yet. */
+#define OPEN_FILE  ((int (*)(const u16 *, int, void **))0x100c60c7)
+#define READ_FILE  ((int (*)(void *, void *, int))0x100c5f95)
+#define WRITE_FILE ((int (*)(void *, const void *, int))0x100c6ffb)
+#define CLOSE_FILE ((int (*)(void *))0x100c5f35)
+
+static inline int load_file(const u16 *path, void *to, int size) { /* 1 if it has at least this size */
+    void *file;
+    if (OPEN_FILE(path, 1, &file))
+        return 0;
+    int n = READ_FILE(file, to, size);
+    CLOSE_FILE(file);
+    return n == size;
+}
+
+static inline int save_file(const u16 *path, const void *from, int size) {
+    void *file;
+    if (OPEN_FILE(path, 0x1a, &file))
+        return 0;
+    int n = WRITE_FILE(file, from, size);
+    return !CLOSE_FILE(file) && n == size;
+}
+
 int app(int a, int b, int c, int d) __attribute__((section(".start")));
 
 /* The processor cannot divide, so the compiler calls these. They give the quotient and, in the upper half, the remainder. */
