@@ -11,7 +11,7 @@
 - What are sensor channels 4, 5, 8 and 9? Which one is the battery?
 - Which power switch direction counts for flashing mode?
 - What do the 9 seconds that an SD card with a map adds to the start go to? See [Startup](Startup.md).
-- What are `Garmin/006B082300.bin` (region 858) and the fonts `Garmin/ExtData/006-D0952-01.bin` to `-04.bin`? We have none of them.
+- Which script do the fonts `Garmin/ExtData/006-D0952-01.bin` to `-04.bin` hold? We have none of them.
 - Does dragging work in the PC display mode (`--desk`)? The code for it is in, but we have not tried it.
 
 ## Not tried yet
@@ -24,6 +24,7 @@
 | GPS simulator from the PC | the log player reads positions from a file, see [Hidden features](Hidden-features.md). The patch `apps` can open its page |
 | Two maps at once | the code names `gmapsupp.img` and `gmapsup1.img`. `--map-own` makes the second one |
 | Files from own programs | the functions are known, see [USB modes](USB-modes-and-live-link.md). The creature in `mods/apps` uses them, only in the emulator so far |
+| Own movie | `movie.py` makes the file, the emulator plays it, see [Hidden features](Hidden-features.md) |
 | Own help pages | plain text files in `Garmin/Help`, see [Hidden features](Hidden-features.md) |
 | Live link on stock firmware | a cable with 2.59 to 2.80 V on the ID pin, see [USB modes](USB-modes-and-live-link.md) |
 | Stored language list | the firmware uses it only if the fourth word of region 34 is 1. Ours is 0, and we found no code that sets it, so it reads all files at each start |

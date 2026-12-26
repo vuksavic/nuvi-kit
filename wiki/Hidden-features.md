@@ -94,7 +94,27 @@ Garmin's shop units played a movie. The code is still in this firmware:
   movie restarts. There is also a text for the setup of "your in-store demo unit".
 - `0x100a8214` opens page 9 when the counter at `0x10872060` passes 60. A negative counter means off.
 - On our unit the counter is -1 and the version list says `VERDEMO Demo Not Found`, so there is no movie to play. The
-  demo starts when a map or demo volume begins with the letters `GDEMO` (`0x10160434`, not tried).
+  demo starts by itself when a map or demo volume begins with the letters `GDEMO` (`0x10160434`, not tried).
+
+**The movie is the file `Garmin/Demo/demo.srf`**, on the internal storage or the SD card. It has the format of the vehicle files: 16 bytes
+`GARMIN BITMAP 01` (or `GDEMO         01`), then records of u32 tag, u32 length, data:
+
+| Tag | Content |
+|---|---|
+| 9 | sound: a whole WAV file, mono, PCM or IMA ADPCM. Played from the start of the movie |
+| 8 | 8 bytes, byte 4 = how long to show the pictures from here on, in 0.1 s |
+| 0 or 13 | image header of 16 bytes, as in a vehicle file |
+| 1 | the pixels, RGB565, at most 153,600 bytes (320x240) |
+| 2 | up to 128 KB, read and not used |
+| `0xffffffff` | end, the movie and its sound start again |
+
+`tools/movie.py make VIDEO demo.srf` makes one from any video. `movie.py test` plays a small one with the firmware's own code in the
+emulator: right pictures, order, times and sound data. **Not tried on a real nüvi yet**, so we don't know how many pictures per second it
+can read. One second at 5 pictures per second takes 0.8 MB.
+
+To try it: copy the file to `Garmin/Demo` on an SD card, then `live.py page 8` (patch `apps`). A tap leaves the movie, but also sets the
+counter to 0. From then on the demo page can come up when the nüvi is left alone, until it is restarted. Do not use the start
+`GDEMO`: then the nüvi should go into demo mode at every start.
 
 ## Voice test (from the code)
 

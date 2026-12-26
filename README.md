@@ -63,7 +63,7 @@ not share the firmware you build. `.gitignore` keeps the usual ones out.
 ```sh
 for t in live nuvi srf monitor gcd_tool maps panel; do python3 tools/$t.py test; done; python3 tools/nuvitool.py --test
 python3 mods/apps/apps_test.py                              # needs clang, lld and pip install unicorn
-python3 tools/fw.py test; python3 tools/packets.py test      # these need your imported stock firmware
+python3 tools/fw.py test; python3 tools/packets.py test; python3 tools/movie.py test   # these need your imported stock firmware
 ```
 
 To add another nüvi, start with [Other models](wiki/Other-models.md).

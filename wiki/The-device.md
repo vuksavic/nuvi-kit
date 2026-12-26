@@ -39,7 +39,8 @@ The firmware has names for more regions (`0x103b05ac`), which our unit does not 
 Two more come from the code only. Region 86 (`0x56`) is a stored language list. Region 90 (`0x5a`) can hold a small program that the
 firmware loads into RAM (`0x100ea860`) and gives each GPS position (`0x10154abc`), but only inside a rough outline of China and with a
 certain kind of map loaded. It is probably the position shift that Chinese maps need. On our unit region 86 cannot be read, and
-the first bytes of region 90 are all `0xff`, so there is no such program.
+the first bytes of region 90 are all `0xff`, so there is no such program. Its file would be `Garmin/006B082300.bin`, on the internal
+storage or the SD card.
 
 Region 34 of our unit has no voltage calibration. The firmware then uses fixed values: mV = 2.146 * raw + 1276.8.
 

@@ -117,6 +117,7 @@ nuvitool uses these, and each also works alone. Run one without arguments for it
 | `monitor.py` | USB mode changes, packet decoding |
 | `preboot_v8.py` | the flasher. The name is from its eighth version |
 | `srf.py` | vehicle files |
+| `movie.py` | movies for the store demo player, from any video (needs ffmpeg) |
 | `gcd_tool.py` | `GUPDATE.GCD` files |
 | `build_mod.py` | builds and checks the patches |
 | `maps.py` | downloads, builds and copies maps. Only works through nuvitool |
