@@ -12,3 +12,6 @@ pulls/
 last_id.bin
 update.log
 __pycache__/
+
+# downloaded map data, programs and finished maps
+/maps/

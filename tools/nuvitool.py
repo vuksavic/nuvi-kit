@@ -2,12 +2,14 @@
 """nuvitool.py: monitor, control, back up and flash a Garmin nuvi 250, as a window or from the terminal.
 
 Without options it opens the window. Every button runs one of the options below, so both
-do the same. Linux only: it needs pyusb and Pillow, and udisks2 for the storage options.
+do the same. Linux only: it needs pyusb and Pillow, udisks2 for the storage options, and osmium
+for maps of more than one region.
 """
 import argparse, contextlib, hashlib, os, re, shutil, signal, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import maps
 import monitor
 import preboot_v8
 
@@ -330,6 +332,18 @@ def sd_disarm(a):
     print("Disarmed. Eject the card. The nüvi starts normally with it.")
 
 
+# ---- maps ----
+
+def build_map(a):
+    root = card(a.card)[0] if a.card else None   # a wrong folder should not show up after the build
+    if a.map_own:
+        maps.build_own(a.map_own)
+    else:
+        maps.build(a.map, a.map_refresh)
+    if root:
+        maps.copy(root, "gmapsup1.img" if a.map_own else "gmapsupp.img")
+
+
 # ---- the other tools ----
 
 def live(*args):
@@ -409,9 +423,15 @@ def parser():
     add("--sd-disarm", sd_disarm, "start normally again", metavar="CARD")
     add("--vehicle-to-png", lambda a: srf("png", *a.vehicle_to_png), "OUT_0.png and OUT_1.png from a vehicle", nargs=2, metavar=("SRF", "OUT"))
     add("--vehicle-from-png", lambda a: srf("srf", *a.vehicle_from_png), "vehicle from IN_0.png and IN_1.png", nargs=3, metavar=("BASE_SRF", "IN", "OUT_SRF"))
+    add("--map-list", lambda a: maps.show_list(a.map_list, a.map_refresh), "list the OpenStreetMap regions, all or those with TEXT in the name", nargs="?", const="", metavar="TEXT")
+    add("--map", build_map, "make one map of these regions, maps/gmapsupp.img. The first time downloads 2.9 GB more", nargs="+", metavar="REGION")
+    add("--map-own", build_map, "make a second map from your own OSM file, maps/gmapsup1.img, see mods/worlds", metavar="FILE")
+    add("--map-copy", lambda a: maps.copy(card(a.map_copy)[0]), "copy that map to the SD card. Keeps the map that is there under another name", metavar="CARD")
     add("--test", lambda a: test(), "self-check, no device needed", **yes)
     p.add_argument("--wait", type=float, default=600, metavar="SECONDS", help="how long --flash waits for flashing mode, default 600")
     p.add_argument("--confirm", metavar="ID", help=f"answer --flash's question in advance: {HWID}")
+    p.add_argument("--card", metavar="CARD", help="--map and --map-own also copy the finished map to this SD card")
+    p.add_argument("--map-refresh", action="store_true", help="--map downloads newer map data, --map-list a newer list")
     return p, acts
 
 
@@ -435,12 +455,14 @@ MODES = {"none": ("Not connected", "gray40"), "storage": ("Storage mode", "#1f5f
 
 
 def gui():
+    import queue, threading
     import tkinter as tk
     from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
     class App:
         def __init__(self, root):
             self.root, self.task, self.mode, self.seen, self.buttons, self.probe = root, None, "none", None, [], None
+            self.regions, self.sizes, self.loading, self.answers = {}, {}, False, queue.SimpleQueue()
             root.title("nuvitool")
             root.minsize(760, 620)
             tk.Label(root, text=NOTICE, bg="#fff3cd", fg="#4a3800", wraplength=730, justify="left", padx=10, pady=6).pack(fill="x")
@@ -460,6 +482,8 @@ def gui():
             self.tab_flash(self.tab(tabs, "Flash firmware"))
             self.tab_card(self.tab(tabs, "SD card"))
             self.tab_make(self.tab(tabs, "Create"))
+            self.tab_maps(self.tab(tabs, "Maps"))
+            tabs.bind("<<NotebookTabChanged>>", lambda e: self.load_regions() if tabs.index("current") == tabs.index("end") - 1 else None)
             self.text = scrolledtext.ScrolledText(root, height=12, state="disabled", wrap="word", font="TkFixedFont")
             self.text.pack(fill="both", expand=True, padx=10, pady=10)
             root.protocol("WM_DELETE_WINDOW", self.close)
@@ -567,6 +591,108 @@ def gui():
                 ("Vehicle to PNG...", self.vehicle_out, None, "Two sheets of 36 pictures to edit"),
                 ("PNG to vehicle...", self.vehicle_in, None, "Then add the .srf file under Files")])
 
+        def tab_maps(self, f):
+            top = ttk.Frame(f)
+            top.pack(fill="x")
+            ttk.Label(top, text="Search").pack(side="left")
+            self.search = tk.StringVar()
+            self.search.trace_add("write", lambda *_: self.show_regions())
+            ttk.Entry(top, textvariable=self.search).pack(side="left", fill="x", expand=True, padx=6)
+            ttk.Button(top, text="Refresh list", command=lambda: self.load_regions(True)).pack(side="left")
+            both = ttk.Frame(f)
+            both.pack(fill="x", pady=6)
+            both.columnconfigure((0, 2), weight=1, uniform="lists")
+            self.tree = ttk.Treeview(both, show="tree", height=8, selectmode="extended")
+            self.tree.grid(row=0, column=0, sticky="nsew")
+            bar = ttk.Scrollbar(both, command=self.tree.yview)
+            bar.grid(row=0, column=1, sticky="ns")
+            self.tree["yscrollcommand"] = bar.set
+            self.picked = ttk.Treeview(both, columns=("size",), height=8, selectmode="extended")
+            self.picked.heading("#0", text="Selected", anchor="w")
+            self.picked.heading("size", text="Download", anchor="e")
+            self.picked.column("size", width=90, stretch=False, anchor="e")
+            self.picked.grid(row=0, column=2, sticky="nsew", padx=(10, 0))
+            self.tree.bind("<Double-1>", lambda e: self.add_regions([self.tree.identify_row(e.y)]))
+            self.tree.bind("<Return>", lambda e: self.add_regions(self.tree.selection()))
+            self.picked.bind("<Double-1>", lambda e: self.drop_regions([self.picked.identify_row(e.y)]))
+            self.picked.bind("<Delete>", lambda e: self.drop_regions(self.picked.selection()))
+            r = ttk.Frame(both)
+            r.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+            ttk.Button(r, text="Add", command=lambda: self.add_regions(self.tree.selection())).pack(side="left")
+            ttk.Button(r, text="Remove", command=lambda: self.drop_regions(self.picked.selection())).pack(side="right")
+            self.map_card = self.path_row(f, "SD card folder (optional)", lambda: filedialog.askdirectory(mustexist=True))
+            r = ttk.Frame(f)
+            r.pack(fill="x")
+            self.button(r, "Build map", self.build_map).pack(side="left")
+            self.button(r, "Copy to SD card", lambda: self.need(self.map_card, "--map-copy")).pack(side="left", padx=6)
+            self.newer = tk.BooleanVar()
+            ttk.Checkbutton(r, text="Download newer map data", variable=self.newer).pack(side="left", padx=6)
+            ttk.Label(f, justify="left", wraplength=700, text=(
+                "Makes one map with routing and address search. The first build also downloads 2.9 GB, once. With a card folder "
+                "the finished map is copied to it, and a map that is already there is kept under another name. "
+                "Map data © OpenStreetMap contributors, ODbL.")).pack(anchor="w", pady=(8, 0))
+
+        def ask(self, kind, f, *a):
+            """Runs f in a thread, poll() gets the answer. Only the main thread may touch the window."""
+            def work():
+                try:
+                    self.answers.put((kind, f(*a), None))
+                except (Exception, SystemExit) as e:
+                    self.answers.put((kind, None, e))
+            threading.Thread(target=work, daemon=True).start()
+
+        def load_regions(self, refresh=False):
+            if not self.loading and (refresh or not self.regions):
+                self.loading = True
+                self.ask("regions", maps.regions, refresh)
+
+        def show_regions(self):
+            text = self.search.get().strip()
+            show = set(maps.find(self.regions, text))
+            show |= {a for i in show for a in maps.above(self.regions, i)}
+            self.tree.delete(*self.tree.get_children())
+
+            def fill(parent, node):
+                for i in sorted((i for i in show if self.above(i) == parent), key=lambda i: self.regions[i]["name"]):
+                    fill(i, self.tree.insert(node, "end", i, text=self.regions[i]["name"], open=bool(text)))
+            fill(None, "")
+
+        def above(self, i):
+            return next(maps.above(self.regions, i), None)
+
+        def add_regions(self, ids):
+            for i in ids:
+                if i and not self.picked.exists(i):
+                    self.picked.insert("", "end", i, text=self.regions[i]["name"], values=(self.sizes.get(i, "..."),))
+                    if i not in self.sizes:
+                        self.ask("size", lambda i=i: (i, maps.mb(maps.size_of(self.regions[i]["url"])[1])))
+            return "break"                       # a double click should not also open the branch
+
+        def drop_regions(self, ids):
+            self.picked.delete(*filter(None, ids))
+
+        def build_map(self):
+            ids = self.picked.get_children()
+            if not ids:
+                return messagebox.showinfo("nuvitool", "Add one or more regions first.")
+            self.run(["--map", *ids] + (["--card", self.map_card.get()] if self.map_card.get() else [])
+                     + ["--map-refresh"] * self.newer.get())
+
+        def take_answers(self):
+            while not self.answers.empty():
+                kind, answer, error = self.answers.get()
+                if kind == "regions":
+                    self.loading = False
+                if error:
+                    self.say(f"{error}\n")
+                elif kind == "regions":
+                    self.regions = answer
+                    self.show_regions()
+                else:
+                    self.sizes[answer[0]] = answer[1]
+                    if self.picked.exists(answer[0]):
+                        self.picked.set(answer[0], "size", answer[1])
+
         def need(self, var, flag):
             if var.get():
                 self.run([flag, var.get()])
@@ -670,6 +796,7 @@ def gui():
             self.stop["state"] = "normal" if self.task and not self.writing() else "disabled"
 
         def poll(self):
+            self.take_answers()
             now = monitor.scan()
             if now != self.seen:
                 ids = set(now.values())
@@ -809,6 +936,8 @@ def remote():
 def test():
     p, acts = parser()
     assert p.parse_args(["--gps"]).gps == 10 and p.parse_args(["--ls"]).ls == [] and p.parse_args([]).ls is None
+    a = p.parse_args(["--map", "serbia", "us/georgia", "--card", "X", "--map-refresh"])
+    assert a.map == ["serbia", "us/georgia"] and a.card == "X" and a.map_refresh and p.parse_args(["--map-list"]).map_list == ""
     assert mode_of(660, "nüvi 2xx") == "flashing" and mode_of(660, "nüvi 250") == "running"
     assert mode_of(834, "nüvi 2xx") == "unsupported" and mode_of(None, "") == "unknown"
 
@@ -858,6 +987,10 @@ def test():
         assert refused(sd_arm, ns(sd_arm=c)) and refused(sd_disarm, ns(sd_disarm=c))
         (c / "Garmin/GarminDevice.xml").touch()
         assert refused(sd_check, ns(sd_check=c))
+        real_build, built = maps.build, []
+        maps.build = lambda *a: built.append(a)
+        assert refused(build_map, ns(card=c, map=["serbia"], map_own=None, map_refresh=False)) and not built
+        maps.build = real_build
     print("ok")
 
 
