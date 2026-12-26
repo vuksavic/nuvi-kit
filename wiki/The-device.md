@@ -84,8 +84,8 @@ code that uses them:
 | `0x101c` | points that belong to routes, one record each |
 | `0x101e` | 60 rows of 20 bytes, one per task, probably the stack use on the diagnostics page |
 | `0x1020`, `0x1124` to `0x1126` | map profiles 0 to 3, 150 bytes each. Byte 1 is the view (0 north up, 1 track up, 3 3D), byte 2 the map detail (-2 least to 2 most) |
-| `0x1104`, `0x1116` to `0x1118` | per map profile, one byte for each kind of map object, 76 kinds. Probably 0 off, 1 automatic, larger numbers a zoom level. Default at `0x103f9104` |
-| `0x1105`, `0x111d` to `0x111f` | the same with 31 kinds, default at `0x103f923c` |
+| `0x1104`, `0x1116` to `0x1118` | per map profile, one byte for each kind of map object, 76 kinds, see below. Default at `0x103f9104` |
+| `0x1105`, `0x111d` to `0x111f` | the same for 31 kinds of labels, probably the text size. Default at `0x103f923c` |
 | `0x1103`, `0x110f` to `0x1111` | per map profile, 140 bytes saved when a map closes. Content not decoded |
 | `0x1163` | map unlock codes, private |
 | `0x118c` | list of the maps found |
@@ -94,6 +94,27 @@ code that uses them:
 The Map settings page changes view and detail of profile 0 only. The three map descriptions found in the image all use profile 0 as well, so what profiles 1 to 3
 are for is open. `0x1012c5b2(option, profile, -1, value, 0, 1)` changes a stored profile (profile 4 means all four). Option `0x2a` sets one of the 76 kinds and `0x2e` one
 of the 31. No call with `0x2e` was found, and the one with `0x2a` changes only the open map.
+
+**Kinds of map objects.** The byte is the highest zoom level (`+0x10c4` in the map object, 0 is closest) at which the kind is drawn. 1 means automatic and takes the
+level from the table at `0x103f91ee`. The tables at `0x103d08d8` turn a map type into a kind (`0x1011a4c0`: areas, lines, points, each twice, probably day and night).
+The names below come from the usual lists of Garmin map types, the numbers from the firmware:
+
+| Kind | Map types | Automatic level |
+|---|---|---|
+| 8 | lakes and rivers, areas `0x3c`, `0x42` to `0x44`, `0x46` | 25 |
+| 9 | city areas `0x01` to `0x03` | 0 |
+| 14 to 18 | cities by size, points `0x01` to `0x0d` | 25, 25, 16, 15, 15 |
+| 21 | points of interest `0x2a` to `0x30` (food, hotels, shops and so on) | 5 |
+| 30 to 32 | contour lines `0x20` to `0x25` | 25 |
+| 63 to 65 | motorways and main roads, lines `0x01` to `0x04` | 25 |
+| 66 | line `0x05` | 11 |
+| 67 | small streets, lines `0x06` to `0x0a`, `0x0c` | 8 |
+| 68 | small lakes and streams, areas `0x3f` to `0x41`, line `0x18` | 4 |
+| 73 | railway, line `0x14` | 4 |
+| 74 | trails, line `0x16` | 6 |
+| 75 | parks, areas `0x16` to `0x1a`, `0x20` | 6 |
+
+The default for kinds 9 and 21 is 0, so they need the closest zoom. 41 kinds have no map type. They are for things the firmware draws itself.
 
 `nuvitool.py --backup FOLDER` copies regions 5, 13, 16, 34 and 45 to the PC (patch `apps`). It only reads. **Keep the copy of
 region 13 private**, it holds map unlock codes and favorites. We have not tried to write a backup back.
