@@ -7,7 +7,6 @@
   unknown.
 - Why does the clock chip lose its time when our unit is fully off? The effect is explained in [Clock and GPS](Clock-and-GPS.md).
   The old battery is one suspect. The clock being 632 seconds ahead once is still unexplained.
-- Region 41 is the flash copy of the settings ([The device](The-device.md)). Why can nothing read it? Older versions of settings may still be in it.
 - What is sensor channel 8 connected to? The firmware ignores it.
 - Which power switch direction counts for flashing mode?
 - What do the 9 seconds that an SD card with a map adds to the start go to? See [Startup](Startup.md).

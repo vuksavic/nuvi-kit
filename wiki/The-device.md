@@ -27,7 +27,7 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 | 17 | `0x3685000` | voices |
 | 34 | `0x20000` | 16 bytes: mark that ties it to region 13, battery voltage calibration (two floats), switch for the language list |
 | 45 | `0x20000` | crash report, moved into the settings at the next start. Normally empty |
-| 41 | `0x200000` | the flash copy of region 13, see below. Neither LOADER nor the read function of the firmware can read it |
+| 41 | `0x200000` | the flash copy of region 13, see below. LOADER and the normal read function refuse it |
 | 43 | `0x20000` | X-Loader software 2.50 |
 | 48 | `0x5d800000` | internal drive, with the flash translation layer (FTL) |
 | 49 | `0x5bb5d000` | detailed map |
@@ -53,6 +53,13 @@ update that file has the stream number 8, which some notes call "region 8". We n
   of the data and of the tag, and a code that can repair errors (`0x100e5aa4`, `0x100e5b38`).
 - At the start `0x100e60d0` reads all tags and puts the newest valid version of each page into RAM.
 - `0x100e6878` writes only the pages that changed. When space is short, `0x100e6694` moves the oldest pages and erases their block.
+- **It can be read** with the driver's own functions over the live link (patch `apps`, `live.call`), page by page, 1024 pages of 2 KB:
+  `0x100e5d54(tag, page)` and then `0x100e5bce(buffer, 2048, page, tag)`. 0 means it worked. An erased page leaves the tag buffer unchanged, so
+  fill it first. Both only read. The normal read fails probably because these pages use their own checksums.
+- The tag is 20 bytes in RAM: +4 place (u24, in 2 KB of region 13), +8 save number (u32), +12 and +14 checksums, +16 last page of a save.
+- **Older versions stay until their block is erased.** Ours held 825 valid pages for 448 places. With the newest version up to a given save
+  number for each place, region 13 can be rebuilt as it was after each of the last 189 saves, here about one hour. The newest state was the same as RAM in 447
+  of 448 places. Such a copy is as private as region 13.
 - A changed setting is first only in RAM. Most changes wake another task that writes them, so a hang can lose the last ones.
 
 The table at `0x103c4dbc` gives the order in flash: 43, 5, 16, 34, 41, 45, 14, 15, with sizes in units of 4 KB. The sizes of the regions we
