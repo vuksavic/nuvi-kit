@@ -14,6 +14,8 @@ kit controls it from a Linux PC and changes its firmware.
 - your own vehicle and startup picture
 - screenshots, clock, brightness, sound test, temperature and voltage log, service report
 - open Garmin's hidden service menu
+- a current map of the countries you pick, made from OpenStreetMap, for the SD card
+- a second map that you draw yourself, with an [invented island](wiki/Creative.md) as the example (not tried on a device yet)
 
 **With the modified firmware** (the names are [patches](wiki/Patches.md))
 
@@ -26,12 +28,14 @@ kit controls it from a Linux PC and changes its firmware.
 - the PC draws on the nüvi's screen and gets the touches (`display`)
 - your own programs in the Tools menu, from the internal storage or an SD card (`apps`, the SD card is not tried on a device yet).
   Examples in C are in `mods/apps`, one in TypeScript is in `mods/pocketjs`
+- [for fun](wiki/Creative.md): the sky above you, a creature that eats kilometers, and a cockpit, music and departures panel for the desk
+  (`apps`, tested in an emulator only)
 - a faster map and Garmin's hidden drive recorder (`apps`)
 
 ## Start
 
 ```sh
-pip install pyusb Pillow               # tkinter and udisks2 come from your distribution
+pip install pyusb Pillow osmium        # tkinter and udisks2 come from your distribution, osmium is only for maps
 python3 tools/nuvitool.py --test       # must say ok
 python3 tools/nuvitool.py              # opens the window
 ```
@@ -57,7 +61,8 @@ not share the firmware you build. `.gitignore` keeps the usual ones out.
 - Run the self-checks:
 
 ```sh
-for t in live nuvi srf monitor gcd_tool; do python3 tools/$t.py test; done; python3 tools/nuvitool.py --test
+for t in live nuvi srf monitor gcd_tool maps panel; do python3 tools/$t.py test; done; python3 tools/nuvitool.py --test
+python3 mods/apps/apps_test.py                              # needs clang, lld and pip install unicorn
 python3 tools/fw.py test; python3 tools/packets.py test      # these need your imported stock firmware
 ```
 
@@ -66,5 +71,8 @@ To add another nüvi, start with [Other models](wiki/Other-models.md).
 ## License
 
 [GPL-3.0](LICENSE): use, change and share it, and keep shared versions open under the same license.
+
+The maps you build contain data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL. Keep that
+credit if you share a map.
 
 Not connected to Garmin. Garmin and nüvi are trademarks of Garmin Ltd. or its subsidiaries.

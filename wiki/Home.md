@@ -7,6 +7,7 @@ How to use the kit and how the firmware of the nüvi 250 works, failed attempts 
 
 1. [Getting started](Getting-started.md): check your model, install the tool, first safe steps
 2. [Using nuvitool](Using-nuvitool.md): every button and option
+   - [Playing with it](Creative.md): an invented island, the sky above you, a creature, a panel for the desk
 3. [Flashing and recovery](Flashing-and-recovery.md): **read this before you flash anything**
 4. [Hidden features](Hidden-features.md): what the stock firmware can already do
 5. [Vehicles and startup picture](Vehicles-and-splash.md): your own car and splash, no flashing needed

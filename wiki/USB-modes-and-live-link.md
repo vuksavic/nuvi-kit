@@ -125,6 +125,13 @@ you have read. The menus stand still while it runs, and it is gone after a resta
 
 `mods/apps/nuvi.h` also has the clock and the GPS: speed, heading, elevation, position and the number of satellites received.
 
+It also has files: `load_file(L"0:/Garmin/Apps/x.sav", &data, sizeof data)` and `save_file`. `0:` is the internal storage, `1:` the SD
+card. The firmware opens with `0x100c60c6` (mode 1 reads, `0x1a` creates or empties), reads with `0x100c5f94`, writes with `0x100c6ffa`
+and closes with `0x100c5f34`. This ran only in the emulator so far.
+
+`LOAD` also works while a program runs. `mods/apps/panel.c` gets its numbers that way, at the end of the program area. See
+[Playing with it](Creative.md), also for the emulator that checks programs without a nüvi.
+
 **No screenshot while a program runs.** The screenshot takes a lock that the task of the menus needs. After two requests during
 a game our nüvi stopped with "RTL Trap", error `6E5D8009`, and needed the power switch. `nuvitool.py` now refuses.
 

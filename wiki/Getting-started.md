@@ -6,6 +6,7 @@
 ## 1. Install
 
 Linux only. You need Python 3 with tkinter, `pyusb` and `Pillow`, plus `udisks2` for the storage options.
+Maps of more than one region also need `osmium` (`pip install osmium`).
 
 For access without root, put this line into `/etc/udev/rules.d/99-garmin-usb.rules` and plug the nüvi in again:
 

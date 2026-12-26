@@ -23,6 +23,8 @@
 | Send and read favorites and routes over USB | the commands answer. Our unit had 0 records, so the format is unchecked |
 | Read files without storage mode | packet `0x59` reads files from the map region by name |
 | GPS simulator from the PC | the log player reads positions from a file, see [Hidden features](Hidden-features.md). The patch `apps` can open its page |
+| Two maps at once | the code names `gmapsupp.img` and `gmapsup1.img`. `--map-own` makes the second one |
+| Files from own programs | the functions are known, see [USB modes](USB-modes-and-live-link.md). The creature in `mods/apps` uses them, only in the emulator so far |
 | Hardware keys | packet `0x6f` presses them |
 
 ## Bigger
