@@ -15,7 +15,7 @@ result. `nuvitool.py --patch` checks both, so a wrong base or a damaged patch ca
 | `apps` | display, and the PC can run programs, open every page and read memory. The Tools menu gets a drive recorder and lists your programs on the storage and the SD card. The satellite page has no time limit. The map draws faster. For developers | confirmed on our unit: programs from the PC and from the storage, memory reading, two hidden pages, faster map, program list from the internal storage |
 | `log` | row, with a startup log on the screen | **emulated only, never flashed** |
 
-Each one is complete and made for the stock image. You do not stack them.
+Each patch is complete and applies to the stock image. Do not stack them.
 
 ## What changes
 
@@ -43,8 +43,8 @@ Stock has no packet for touches.
 
 **GPS year fix.** See [Clock and GPS](Clock-and-GPS.md).
 
-**Startup log.** Hooks 50 of the main task's 52 startup calls and shows the slow ones. This is the only patch that changes
-code running at every start, so treat it as risky.
+**Startup log.** Hooks 50 of the main task's 52 startup calls and shows the slow ones. An error in these hooks keeps
+the nüvi from starting, so treat it as risky.
 
 ## Where the code goes
 
@@ -55,6 +55,8 @@ The image has no spare room, so we replace functions that nothing can reach:
 | `0x10114658` | live link, storage, eject (100 bytes) |
 | `0x10070b28` | startup status |
 | `0x101f40e8`-`0x101f438c` and `0x101f4394`-`0x101f461a` | C code from `mods/firmware/boot.c` |
+| `0x10152830`-`0x10152950` | `mods/firmware/fill.c`, the faster map background |
+| `0x1019a8b8`-`0x1019abe8` | `mods/firmware/tools.c`, the added Tools entries |
 
 Before you reuse other space:
 

@@ -80,12 +80,16 @@ Answers read from a real unit:
 
 ## Packets we added
 
-Packet `0xf9` is a stock packet that answers with product data. Our firmware gives it two extra meanings:
+Packet `0xf9` is a stock packet that answers with product data. Our firmware gives it extra meanings:
 
 | Data | Effect | Patch |
 |---|---|---|
 | `STOR` | restart into storage mode | `verbose` and later |
-| `TOUC`, u16 state, u16 x, u16 y | touch, answer `0xf9` with 1 or 0 | `touch` |
+| `TOUC`, u16 state, u16 x, u16 y | touch, answer `0xf9` with 1 or 0 | `touch` and later |
+| `SCRN` | write to the screen, get touches | `display` and later |
+| `LOAD`, `CALL`, `PEEK` | load and run a program, read memory | `apps` |
+
+The data of the last four is in [USB modes](USB-modes-and-live-link.md).
 
 ## How a packet is handled
 

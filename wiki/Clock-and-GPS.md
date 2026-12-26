@@ -16,8 +16,8 @@ firmware assumes 1999 to 2019, so since April 2019 every date is 1024 weeks too 
 puts the wrong year back on stock firmware.
 
 **Fix in the patch `touch`:** dates before 2020 get 1024 weeks added before they reach the clock chip, and later dates
-stay as they are. That is right until November 2038. In the emulator it passed with dates in 2019, 2026 and 2038. We are
-still waiting for a real GPS fix.
+stay as they are. That is right until November 2038. In the emulator it passed with dates in 2019, 2026 and 2038. It has
+not met a real GPS fix yet.
 
 **Wrong date without a fix:** at every start the firmware also copies the time of the GPS module to the clock, fix or not
 (call at `0x100d408e`, from the code). On our unit the module once gave 00:00 at the start of GPS week 397, which is
@@ -43,12 +43,9 @@ sets it. Inside, time is seconds since 1989-12-31.
 packet `0x33`, in Garmin's D800 format: fix type, latitude and longitude in radians, height, speed, time. The nüvi does this
 although its protocol list does not mention it.
 
-So the nüvi can work as a USB GPS receiver with no patch, once the live link is up. We have seen the records only
+With the live link up, the nüvi can work as a USB GPS receiver, also with stock firmware. We have seen the records only
 without a fix, so the values while moving are not checked. Position records are private. Do not paste them into
 bug reports.
-
-Our first plan was to write this ourselves, because the firmware's texts contain no protocol names. The code turned out to
-be there already.
 
 If the live link is not an option, the GPS chip's serial line inside the case is another way (guess, never opened).
 

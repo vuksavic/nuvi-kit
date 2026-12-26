@@ -51,15 +51,14 @@ of them. Our unit had 24. Without them that step took 1.7 seconds instead of 6.0
 3. Delete the `.gtt` files on the nüvi, but keep the one of your language. For American English you need none.
 4. Eject the nüvi.
 
-You can only choose languages whose files are there. To get the others back, copy the files into `Garmin/Text` again.
-We tried this with American English only.
+You can only choose languages whose files are there; copy a file back into `Garmin/Text` to get its language again. This works
+without a changed firmware. We tried it with American English only.
 
 ## Ideas for a faster start
 
 - The patch `fast` sets the waits of steps 0, 1 and 4 to 0. In the emulator, with the maps already loaded, that saves 3 to
   4 seconds. On our unit the time from restart to main menu fell from 22.2 to 20.1 seconds (one start each, without an SD
   card, timed with screenshots over USB).
-- Remove the language files you do not need, see below. This works without a changed firmware.
 - An SD card with a 477 MB map (`gmapsupp.img`) made the start 9 seconds longer on our unit.
 
 Anything here runs at every start. If it crashes, only flashing mode is left, so test it in the emulator first.

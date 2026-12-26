@@ -1,7 +1,7 @@
 # nuvi-kit wiki
 
-How to use the kit, how the nüvi 250 firmware works, and what went wrong while we found out. All of it is about
-one model: hardware ID 0660, firmware 5.10.
+How to use the kit and how the firmware of the nüvi 250 works, failed attempts included. Everything here is about hardware ID
+0660 with firmware 5.10.
 
 ## If you own a nüvi 250
 

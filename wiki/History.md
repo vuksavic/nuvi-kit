@@ -45,9 +45,15 @@ Dates are from 2026. Failed attempts are included.
 | 19:58 | `fast` | works, and the tool turned the nüvi off by itself |
 | 20:10 | `clock` | works, one start was 4 seconds slower |
 | 20:24 | `display` | works, the clock was 853 seconds behind afterwards |
+| 20:51 | `apps`, first version: programs from the PC | works |
+| 21:31 | `apps`, GPS corrects a slow clock without a fix | works, the clock is right after a power-off |
+| 21:52 | `apps`, a program from the internal storage | works |
+| 22:09 | `apps`, faster map | works |
+| 22:21 | `apps`, drive recorder and a game in Tools | works |
+| 23:23 | `apps`, all programs of `Garmin/Apps` in Tools | works, read back and compared |
 
-- From the failed flash and the repair we know that LOADER needs a working main firmware, the power switch leads to flashing mode, a stuck
-  LOADER can be turned off over USB. The emulator now protects the image like the device does.
+- From the failed flash and the repair we know that LOADER needs a working main firmware, the power switch leads to flashing mode, and a
+  stuck LOADER can be turned off over USB. The emulator now protects the image like the device does.
 - The touch calibration showed up by accident, after holding the switch too long.
 
 ## December 25, evening: a tool for others
@@ -56,3 +62,9 @@ Dates are from 2026. Failed attempts are included.
 - The year 2007 bug was found and fixed in the patch `touch`.
 - All USB packets were found by trying every number in an emulator.
 - Patch files replaced firmware images, so other owners can use the work. That became this kit.
+- Programs in C, among them a brick game, and a dashboard written in TypeScript with PocketJS.
+
+## December 26: where the start time goes
+
+- Measured with changes loaded into RAM, without flashing. The language files took 6 seconds of each start, see [Startup](Startup.md).
+- A faster routine for blending pictures saved too little and is in no patch. We stopped the work on speed there.

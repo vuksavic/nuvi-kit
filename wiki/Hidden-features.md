@@ -1,6 +1,6 @@
 # Hidden features
 
-All of this is in the stock firmware. Nothing here needs flashing.
+All of this is in the stock firmware. Where the only way in is our patch `apps`, the section says so.
 
 ## Service menu (confirmed)
 
@@ -36,7 +36,7 @@ area is x 28 to 178 and y 0 to 134 (`0x100a4138`, page `0x1007d788`). `Next` goe
 | Message Banners | empty on our unit |
 
 Tap a `Data Abort` entry to see all processor registers at the crash and the firmware version. `r15` is the address where it
-happened. This shows where a broken patch crashed. `Del` removes reports, `Reset` in the stack list was not tried.
+happened, which helps to find the fault in a broken patch. `Del` removes reports. We have not tried `Reset` in the stack list.
 
 ## Erasing all user data (from the code)
 
@@ -46,8 +46,8 @@ erase all user data?" (`0x10093664`). Keep fingers off that corner during a star
 ## Satellite page (confirmed)
 
 A tap on the signal bars in the main menu opens a page with a compass and satellites (`0x100871bc`), if the file
-`Garmin/dev_config.xml` on the drive or the SD card says so. It also shows position, speed and elevation. No patch is needed.
-The parser is at `0x1015d840`. This file worked on the internal drive:
+`Garmin/dev_config.xml` on the drive or the SD card says so. It also shows position, speed and elevation. The parser is at
+`0x1015d840`, and this file worked on the internal drive:
 
 ```xml
 <?xml version="1.0"?>
@@ -55,8 +55,8 @@ The parser is at `0x1015d840`. This file worked on the internal drive:
 ```
 
 The parser also knows `prod_str`, `full_map_rgn_num`, `rgnl_map_rgn_num`, `gbl_unit` and `utl_assert_on`. We found no code that
-uses the last four. Leave out `prod_str`: it is stored in the settings for good. After 7 days the firmware deletes the file.
-The patch `apps` removes that limit.
+uses the last four. Leave out `prod_str`, because it is stored in the settings for good. After 7 days the firmware deletes the file,
+unless the patch `apps` is installed.
 
 ## Recording and replaying drives (from the code)
 
@@ -110,7 +110,7 @@ The firmware can load machine code from a file. It was made for voices that read
 - 4 MB from `0x11950654` seem to be reserved for its data.
 - Before that, the package needs a `dllinfo.txt` with names and a file `IMGEND.tst`. We saw no signature check, but have not
   followed every step.
-- The processor is an ARM926. It cannot forbid running code from RAM. `0x10232b04` clears its instruction cache.
+- The processor, an ARM926, cannot forbid running code from RAM. `0x10232b04` clears its instruction cache.
 
 A device without such a voice does not use these 7 MB. The patch `apps` puts programs from the PC there.
 
@@ -133,17 +133,17 @@ Picture Viewer has a checkbox for it. See [Vehicles and startup picture](Vehicle
 
 ## Screenshots on the device
 
-Settings, Display, Screen Shot. A camera button appears and saves a BMP to `Garmin/scrn/`. From the code, not tried. Over
+Settings, Display, Screen Shot. A camera button appears and saves a BMP to `Garmin/scrn/` (from the code). Over
 the live link, `nuvitool.py --screenshot` works on any page and is confirmed.
 
 ## GPS simulator and usage modes
 
-Settings, System holds GPS Simulator, Usage Mode and Units. From the code, not tried.
+Settings, System holds GPS Simulator, Usage Mode and Units (from the code).
 
 ## Features named in the texts
 
-The image contains 2,041 text names for a whole family of devices, and the nüvi 250 uses a fraction of them. So a name in
-this table does not prove that the feature works here.
+The image contains 2,041 text names for a whole family of devices, and the nüvi 250 uses a fraction of them. A name in this
+table does not prove that the feature works here.
 
 | Theme | Examples |
 |---|---|

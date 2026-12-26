@@ -85,7 +85,7 @@ def session():
                         product = d
         yield dev, struct.unpack_from("<H", product)[0] if product else None, product[4:].split(b"\0")[0].decode("latin1")
     except usb.core.USBError as e:
-        sys.exit(f"USB error: {e}" + ("\nNo permission. Add the udev rule from README.md." if e.errno == 13 else ""))
+        sys.exit(f"USB error: {e}" + ("\nNo permission. Add the udev rule from wiki/Getting-started.md." if e.errno == 13 else ""))
     finally:
         usb.util.dispose_resources(dev)
         if driver:

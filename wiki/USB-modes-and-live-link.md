@@ -12,7 +12,7 @@
 
 - **Stock:** open the service menu on battery ([how](Hidden-features.md)), then plug in. Exit returns to the menus and
   the link stays up. Confirmed.
-- **Our firmware:** just plug in.
+- **Our firmware:** plug in.
 
 Linux binds its `garmin_gps` driver and offers `/dev/ttyUSB0`. Our tools take the device over and give it back.
 
@@ -27,7 +27,7 @@ Linux binds its `garmin_gps` driver and offers `/dev/ttyUSB0`. Our tools take th
 What we saw on the unit:
 
 - With our firmware, starting with the cable in goes to the menu. Stock goes to storage. The check at `0x10093098` seems to run
-  before the cable state is known. That is why the storage command exists.
+  before the cable state is known. The storage command exists for this reason.
 - The storage command takes about 2.3 seconds, and the link comes back about 17 seconds after an eject.
 - With the live link up, the power switch shows "Charging Battery. Slide the Power key to turn on." The link survives.
 
@@ -114,8 +114,8 @@ demo showed 327 pictures in 10 seconds on our unit. Memory reading runs at 248 k
 
 The result of the last call is at `0x11e8301c`, the number of finished calls at `0x11e83020`.
 
-A program has full access to the device, also to its flash memory, and the PC side does not check what it does. Run only
-programs that you have read. The program itself is gone after a restart. While it runs, the menus stand still.
+A program has full access to the device, including its flash memory, and nothing checks what it does. Run only programs that
+you have read. The menus stand still while it runs, and it is gone after a restart.
 
 `mods/apps/bricks.c` is a brick game for the finger. It shows how a program gets touches:
 
@@ -130,8 +130,8 @@ a game our nüvi stopped with "RTL Trap", error `6E5D8009`, and needed the power
 
 ### Start a program without the PC
 
-The Tools menu lists the `.bin` files in `Garmin/Apps` after its own entries, behind the down arrow. It looks on the internal
-storage first and then on the SD card, and stops at 16. The file name without `.bin` is the name in the menu, up to 19 characters.
+The Tools menu lists the `.bin` files in `Garmin/Apps` after its own entries, behind the down arrow. Internal storage comes
+first, then the SD card, up to 16 programs. The menu shows the file name without `.bin`, cut after 19 characters.
 
 1. Switch to storage mode: `nuvitool.py --storage`
 2. Copy a program: `nuvitool.py --push mods/apps/bricks.c`. This compiles it and stores it as `Garmin/Apps/Bricks.bin`.

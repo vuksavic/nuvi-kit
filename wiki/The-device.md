@@ -32,8 +32,8 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 | 48 | `0x5d800000` | internal drive, with the flash translation layer (FTL) |
 | 49 | `0x5bb5d000` | detailed map |
 
-The bootloader is region 5: all 169,216 used bytes of the region are in Garmin's decrypted boot file. That file has the
-stream number 8 in the update, so older notes say "region 8". We never write it, because it is the way back after a bad flash.
+The bootloader is region 5: all 169,216 used bytes of the region are in Garmin's decrypted boot file. In the
+update that file has the stream number 8, which some notes call "region 8". We never write it: it is the way back after a bad flash.
 
 `nuvitool.py --backup FOLDER` copies regions 5, 13, 16, 34 and 45 to the PC (patch `apps`). It only reads. **Keep the copy of
 region 13 private**, it holds map unlock codes and favorites. We have not tried to write a backup back.

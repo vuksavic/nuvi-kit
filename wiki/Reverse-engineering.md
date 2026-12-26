@@ -23,21 +23,21 @@ python3 tools/packets.py scan 0 100                # which USB packets do someth
 
 ## Try a change in RAM first
 
-A change can be tried without flashing, also one that runs at startup. The restart after an eject (`0x100e7d66(0)`, then `0x10233168`)
-only jumps back to `0x10040000` in RAM. It does not read the image from flash again. So a change in RAM stays through that restart and is
-gone once the nüvi is turned off.
+You can try a change without flashing, even one that runs at startup. The restart after an eject (`0x100e7d66(0)`, then
+`0x10233168`) jumps back to `0x10040000` in RAM without reading the image from flash again. A change in RAM survives that restart and
+is gone once the nüvi is turned off.
 
 1. Write a program for `nuvitool.py --app` that changes the words. It has to compare each old word first and stop if one differs.
-2. The image is write protected. Give the program access to all memory for that moment (CP15 register 3 = `0xffffffff`), then restore it.
+2. The image is write protected. Set CP15 register 3 to `0xffffffff` for the write, then restore the old value.
 3. Clean and drop the caches: `0x1023278c`, then `0x10232ae0`.
 4. Read the words back with the live link. Then switch to storage mode and release, if the change is in the startup.
 
-A bad change still freezes the nüvi until you turn it off. Ours froze three times that way, always because of a mistake in our code.
-The checksum at the end of the image is not in RAM, so leave it out.
+The checksum at the end of the image is not in RAM, so leave it out. A bad change still freezes the nüvi until you turn it off, which
+our own mistakes did three times.
 
 **Unused functions are not always free space.** Code nearby may load its numbers from inside them. We overwrote such numbers at
-`0x101150ac`, and the maps froze the start. `check_room()` in `build_mod.py` looks for loads, jumps and pointers into the space. It reads
-everything as Thumb code, so it reports jumps in ARM code that do not exist. Look at each one before you allow it.
+`0x101150ac`, and the start froze while loading the maps. `check_room()` in `build_mod.py` looks for loads, jumps and pointers into the
+space. Check its reports by hand, because it reads ARM code as Thumb and then finds jumps that do not exist.
 
 To see what a task does, save the stacks of all tasks every 250 ms. To see where a draw spends its instructions, run it in the
 emulator and fetch each block of RAM from the nüvi when it is first used.
@@ -57,7 +57,7 @@ emulator and fetch each block of RAM from the nüvi when it is first used.
 
 | Assumption | Result |
 |---|---|
-| the image loads at `0x10000000` | `0x10040000`. With the wrong base every pointer is off, and nothing seems to have callers. Most of our early analysis was useless because of this. Test: count how many pointers land on the start of a text |
+| the image loads at `0x10000000` | `0x10040000`. With the wrong base every pointer is off and nothing seems to have callers, which made most of our early analysis useless. Test: count how many pointers land on the start of a text |
 | the text table has 1,945 entries at `0x49bdfc` | 2,041 at `0x49bc7c`. All indices were 96 too low |
 | the warning page is a picture, because its text has no users | a result of the two errors above |
 | the Tools are locked for this model | they were never locked, only on the second screen |
@@ -69,7 +69,7 @@ emulator and fetch each block of RAM from the nüvi when it is first used.
 | the image is writable, it is in RAM | it is mapped read-only |
 | the start waits 8 s for an SD card | the same with a card. It was the language files |
 | the start waits 8 s for the flash scan | the scan takes 1.6 s. We had divided the whole gap by the number of reads instead of timing one |
-| 17 % fewer instructions make a draw 17 % faster | 10 % |
+| 17% fewer instructions make a draw 17% faster | it got 10% faster |
 
 If no text and no function seems to have a user, check the load address first.
 

@@ -15,13 +15,18 @@ kit controls it from a Linux PC and changes its firmware.
 - screenshots, clock, brightness, sound test, temperature and voltage log, service report
 - open Garmin's hidden service menu
 
-**With the modified firmware**
+**With the modified firmware** (the names are [patches](wiki/Patches.md))
 
 - the menus stay usable while the nüvi is plugged into the PC
 - remote control: see the screen in a window and click to touch it
 - the startup warning closes after 1.5 seconds instead of 10
 - a "Service" row in Settings
 - GPS no longer sets the year 2007 (tested in an emulator only)
+- a start that is about 2 seconds shorter (`fast`)
+- the PC draws on the nüvi's screen and gets the touches (`display`)
+- your own programs in the Tools menu, from the internal storage or an SD card (`apps`, the SD card is not tried on a device yet).
+  Examples in C are in `mods/apps`, one in TypeScript is in `mods/pocketjs`
+- a faster map and Garmin's hidden drive recorder (`apps`)
 
 ## Start
 

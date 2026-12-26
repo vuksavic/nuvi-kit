@@ -33,7 +33,7 @@ If the nüvi starts normally instead, nothing was written: unplug it, turn it of
 
 | What you see | What to do |
 |---|---|
-| `LOADER LOADING...` and the switch does nothing | SD card out, plug the cable in, `nuvitool.py --power-off`. Then start normally. Seen after three of three flashes from the boot block, which is why `--flash` now turns the nüvi off itself (tried on a simulated device only) |
+| `LOADER LOADING...` and the switch does nothing | SD card out, plug the cable in, `nuvitool.py --power-off`. Then start normally. Seen after three of three flashes from the boot block. Since then `--flash` turns the nüvi off itself, confirmed on our unit |
 | Garmin logo, then it turns off | the main firmware crashes. Flash a good image, holding the switch as above |
 | `INTERRUPTED` | the image is incomplete. Run the same command again |
 | `SYSTEM SOFTWARE MISSING` | region 14 is erased. The nüvi then goes to flashing mode by itself. Flash a good image |
@@ -61,7 +61,7 @@ If you build a GCD anyway: the version is in the GCD descriptor and twice in the
 | **Hold the power switch**, plug in the cable | confirmed, works even when the main firmware is broken |
 | **SD card script**, starts LOADER | confirmed, but needs a main firmware that starts |
 | main firmware erased | confirmed, goes there by itself |
-| finger on the screen while plugging in | worked about half the time on 2026-12-19, and never since. In the code only the switch counts |
+| finger on the screen while plugging in | worked about half the time on 2026-12-19, and never since. The code checks only the switch |
 
 In the code, the boot block checks the switch every 300 ms (`0x100150ec`). After 6 checks it starts USB, after 100
 checks (30 s) it gives up and opens the touch calibration. We have not written down which direction of the
@@ -96,7 +96,7 @@ Things to know:
   unit ID.
 - `rrgn` reads a region. It worked for 14 (7,208,960 bytes, the first 5,744,128 are the image). Region 41 gave "Error".
 - `xrgn` (write), `ergn` (erase), `copy`, `copydir`, `reboot`, `del`, `fftl` and `chksum` exist too. Not tried.
-- The main firmware starts `Ldr.bin`, the bootloader does not. After a firmware that crashes at startup, this way is gone.
+- The main firmware starts `Ldr.bin`, so this way is gone after flashing one that crashes at startup.
 
 ## The write protocol
 
@@ -111,8 +111,8 @@ Garmin USB packets, application layer (type `0x14`):
 | `0x3a9` RgnProgress | | may appear |
 | `0x0a` with u16 `8` | | turn off |
 
-We learned this from Garmin's own `Updater.exe`. A396, the protocol for it, is missing from the
-list that flashing mode sends (`P000 L001 A010`). It works anyway. A flash started from LOADER restarts the nüvi by itself. One from the boot block does not.
+We learned this from Garmin's own `Updater.exe`. A396, the protocol for it, works although it is missing from the list that
+flashing mode sends (`P000 L001 A010`). A flash started from LOADER restarts the nüvi by itself, one from the boot block does not.
 
 RgnCmplt gave no visible answer in our logs, so the tool cannot prove that the last step succeeded. It only checks that
 the nüvi still answers.
