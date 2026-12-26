@@ -134,6 +134,18 @@ The screen shows four at a time, and the others are behind the down arrow.
 - `0x1015eb58` reads the flag at `0x10d3fb14`. With it set, the map shows how long each draw took. See
   [Hidden features](Hidden-features.md#map-drawing-time-confirmed).
 
+## Processor and memory speed
+
+Measured on our unit with a program in RAM (2026-12-27):
+
+- About 195 MHz, instruction cache 16 KB and data cache 8 KB, both on. The registers fit a TI OMAP 5912 (guess), whose limit is 192 MHz.
+- The page table is at `0x11f00000`. Normal RAM is cached and buffered.
+- The megabyte `0x11f00000` is neither cached nor buffered. It holds the page table, both screen buffers (`0x11f69fa0`, `0x11fb4fe0`) and other data.
+- All 76,800 pixels one by one: 12.8 ms to read and 19.9 ms to read and write in a screen buffer, 2.5 and 3.9 ms in normal RAM.
+- The map task draws into a picture from the heap, so in normal RAM. The slow memory costs time when pages draw into the screen buffer.
+- Idea, not tried: map only the pages of the two screen buffers as cached with write-through. The rest of that megabyte may be written by hardware and must stay as it is.
+- `0x20000000` is mapped too, uncached. On an OMAP 5912 that is 250 KB of internal memory. Whether the firmware uses it is unknown.
+
 ## Where to look
 
 Estimated from the texts found in each area.
