@@ -110,12 +110,18 @@ Garmin's shop units played a movie. The code is still in this firmware:
 
 `tools/movie.py make VIDEO demo.srf` makes one from any video. `movie.py test` plays a small one with the firmware's own code in the
 emulator: right pictures, order, times and sound data. **On our unit a 20 second movie played from the SD card at the full 10 pictures per
-second** and started again at the end. The sound is not checked yet, the unit was muted. One second at 10 pictures takes 1.5 MB.
+second** and started again at the end. A tone in the sound record was heard too. One second at 10 pictures takes 1.5 MB.
 
 To try it: copy the file to `Garmin/Demo` on an SD card, then `live.py page 8` (patch `apps`). The first time the nüvi asks for the place of
 the shop (page 10), because the demo pretends to be there. Press Back until the movie shows. Afterwards our unit had a place stored
 in its settings (record `0x118`); we don't know which key stored it. A tap leaves the movie, but also sets the
-counter to 0. From then on the demo page can come up when the nüvi is left alone, until it is restarted. Do not use the start
+counter to 0. From then on the demo page can come up when the nüvi is left alone, until it is restarted.
+
+**Restart the nüvi after a tap has closed the movie.** While the counter is 0 or more, page 8 goes on with the state of the old movie. If it
+is opened from another place than before, that state points to memory that is used for something else, and the nüvi hangs at "Starting
+Demo...". This happened to ours. `live.py page 8` now sets the counter back to -1 first. The demo page can still do it by itself.
+
+Do not use the start
 `GDEMO`: then the nüvi should go into demo mode at every start.
 
 ## Voice test (from the code)

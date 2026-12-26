@@ -329,6 +329,7 @@ def call(link, function, *args, seconds=5):
     sys.exit(f"started, but not finished after {seconds} s")
 
 
+MEMSET, DEMO_COUNTER = 0x10228704, 0x10872060                         # (address, value, size), -1 = store demo off
 REGION_READ = 0x100E8D69                                             # (region, offset, size, buffer) -> 0 if it worked
 BACKUP = {5: "bootloader", 13: "settings, private", 16: "startup picture", 34: "unknown", 45: "unknown"}
 
@@ -401,6 +402,8 @@ def page(link, number):
     if number in (91, 94, 95):                       # 91 crashed ours: they read data that the page before them prepares
         sys.exit(f"page {number} only works when another page opens it, and crashes the nuvi otherwise")
     handler = struct.unpack("<I", peek(link, PAGES + 20 * number, 4))[0]
+    if number == 8:                                  # an armed demo (counter 0 or more) goes on with an old movie state and hangs the nuvi
+        call(link, MEMSET, DEMO_COUNTER, 0xFF, 4)
     call(link, OPEN_PAGE, 0, handler, 0)
 
 
@@ -635,6 +638,8 @@ def test():
     except SystemExit:
         pass
     assert r.runs == [(OPEN_PAGE, 0, 0x10079C49, 0, 0)] and call(r, 9, 1, 2, 3, 4) == -7 and r.runs[1] == (9, 1, 2, 3, 4)
+    page(r, 8)
+    assert [x[:4] for x in r.runs[2:]] == [(MEMSET, DEMO_COUNTER, 0xFF, 4), (OPEN_PAGE, 0, 0, 0)], "page 8 must switch the demo counter off first"
     d = struct.pack("<4fHd2d3ffhI", 0, 5, 0, 0, 3, 0, math.radians(10), math.radians(20), 3, 4, 0, 0, 0, 0)
     assert len(d) == 64 and position(d).startswith("3D  10.000000 20.000000  +-5 m  18.0 km/h")
     pixels = struct.pack("<8H", 0xF800, 0x07E0, 0x001F, 0, 0, 0, 0, 0xF800)     # 3x2, stride 8

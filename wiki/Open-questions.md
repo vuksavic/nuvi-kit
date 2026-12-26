@@ -24,7 +24,6 @@
 | GPS simulator from the PC | the log player reads positions from a file, see [Hidden features](Hidden-features.md). The patch `apps` can open its page |
 | Two maps at once | the code names `gmapsupp.img` and `gmapsup1.img`. `--map-own` makes the second one |
 | Files from own programs | the functions are known, see [USB modes](USB-modes-and-live-link.md). The creature in `mods/apps` uses them, only in the emulator so far |
-| Sound of an own movie | the pictures play on our unit, the sound only in the emulator, see [Hidden features](Hidden-features.md) |
 | Own help pages | plain text files in `Garmin/Help`, see [Hidden features](Hidden-features.md) |
 | Live link on stock firmware | a cable with 2.59 to 2.80 V on the ID pin, see [USB modes](USB-modes-and-live-link.md) |
 | Stored language list | the firmware uses it only if the fourth word of region 34 is 1. Ours is 0, and we found no code that sets it, so it reads all files at each start |
