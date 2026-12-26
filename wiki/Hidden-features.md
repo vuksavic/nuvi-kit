@@ -86,7 +86,7 @@ python3 tools/nuvitool.py --app mods/apps/map_timer.c 1     # 0 turns it off
 On our unit it showed 0.31 when the map opened, and 0.09 and 0.05 after two taps on the plus button. We read that as seconds.
 The switch is the byte at `0x10d3fb14`. System event `0x0f` sets it (`0x1015db28`), but we found no code that sends this event.
 
-## Store demo (from the code)
+## Store demo (the movie confirmed)
 
 Garmin's shop units played a movie. The code is still in this firmware:
 
@@ -109,10 +109,12 @@ Garmin's shop units played a movie. The code is still in this firmware:
 | `0xffffffff` | end, the movie and its sound start again |
 
 `tools/movie.py make VIDEO demo.srf` makes one from any video. `movie.py test` plays a small one with the firmware's own code in the
-emulator: right pictures, order, times and sound data. **Not tried on a real nüvi yet**, so we don't know how many pictures per second it
-can read. One second at 5 pictures per second takes 0.8 MB.
+emulator: right pictures, order, times and sound data. **On our unit a 20 second movie played from the SD card at the full 10 pictures per
+second** and started again at the end. The sound is not checked yet, the unit was muted. One second at 10 pictures takes 1.5 MB.
 
-To try it: copy the file to `Garmin/Demo` on an SD card, then `live.py page 8` (patch `apps`). A tap leaves the movie, but also sets the
+To try it: copy the file to `Garmin/Demo` on an SD card, then `live.py page 8` (patch `apps`). The first time the nüvi asks for the place of
+the shop (page 10), because the demo pretends to be there. Press Back until the movie shows. Afterwards our unit had a place stored
+in its settings (record `0x118`); we don't know which key stored it. A tap leaves the movie, but also sets the
 counter to 0. From then on the demo page can come up when the nüvi is left alone, until it is restarted. Do not use the start
 `GDEMO`: then the nüvi should go into demo mode at every start.
 
