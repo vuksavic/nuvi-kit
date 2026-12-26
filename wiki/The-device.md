@@ -65,6 +65,28 @@ update that file has the stream number 8, which some notes call "region 8". We n
 The table at `0x103c4dbc` gives the order in flash: 43, 5, 16, 34, 41, 45, 14, 15, with sizes in units of 4 KB. The sizes of the regions we
 could read match it.
 
+**Records in region 13.** Each one is u16 length and flags, u16 id, data. `0x1014c074` reads by id, `0x1014bb78` writes. Ours has 74 ids. Known so far, from the
+code that uses them:
+
+| Id | Content |
+|---|---|
+| `0x2` | the firmware version that ran last (second u16). At a start `0x1015f7de` deletes `0x1029` and `0x102a` if it was below 1.12, `0x1020` and `0x1124` to `0x1126` below 2.30, `0x11c9` below 4.10 |
+| `0x3` | crash reports |
+| `0x117` | file of the vehicle picture |
+| `0x118` | shop location of the store demo |
+| `0x135` | exchange rates of the currency converter |
+| `0x137` | probably the last picture opened in the picture viewer |
+| `0x138`, `0x139` | contents of `dev_config.xml` and the time when it expires. `0x13a` is its `prod_str` |
+| `0x100c` | most settings, see [Hidden features](Hidden-features.md) |
+| `0x1012` | saved time, seconds since 1989-12-31 |
+| `0x1042` | favorites, one record each |
+| `0x103f` | routes, 14 places |
+| `0x101c` | points that belong to routes, one record each |
+| `0x101e` | 60 rows of 20 bytes, one per task, probably the stack use on the diagnostics page |
+| `0x1163` | map unlock codes, private |
+| `0x118c` | list of the maps found |
+| `0x119c` | proximity alerts and tour guide |
+
 `nuvitool.py --backup FOLDER` copies regions 5, 13, 16, 34 and 45 to the PC (patch `apps`). It only reads. **Keep the copy of
 region 13 private**, it holds map unlock codes and favorites. We have not tried to write a backup back.
 
