@@ -134,6 +134,17 @@ The screen shows four at a time, and the others are behind the down arrow.
 - `0x1015eb58` reads the flag at `0x10d3fb14`. With it set, the map shows how long each draw took. See
   [Hidden features](Hidden-features.md#map-drawing-time-confirmed).
 
+**Where the time goes.** One map redraw without a position took 700 to 730 ms on our unit, for all of Europe and also zoomed in on a city. We sampled the map task
+each millisecond during two redraws near that city (1,468 samples):
+
+| Work | Share |
+|---|---|
+| memory allocator (`0x101ab000` to `0x101ae1ff`) | 37 % |
+| reading files and flash | 19 % |
+| everything else, spread over many functions | 45 % |
+
+The 43 to 78 ms above come from other views and another program. Why they are so much lower is not known.
+
 ## Processor and memory speed
 
 Measured on our unit with a program in RAM (2026-12-27):
@@ -143,7 +154,9 @@ Measured on our unit with a program in RAM (2026-12-27):
 - The megabyte `0x11f00000` is neither cached nor buffered. It holds the page table, both screen buffers (`0x11f69fa0`, `0x11fb4fe0`) and other data.
 - All 76,800 pixels one by one: 12.8 ms to read and 19.9 ms to read and write in a screen buffer, 2.5 and 3.9 ms in normal RAM.
 - The map task draws into a picture from the heap, so in normal RAM. The slow memory costs time when pages draw into the screen buffer.
-- Idea, not tried: map only the pages of the two screen buffers as cached with write-through. The rest of that megabyte may be written by hardware and must stay as it is.
+- Tried in RAM: only the whole pages of the two screen buffers cached with write-through, through a second level table. Memory and cache stayed equal after the draws. The
+  last step of a page (`0x100765a6`) went from 9 to 4 ms. The page draw itself (main menu 39 ms, map page 56 ms) and the map task did not change. Not in any patch. The rest
+  of that megabyte may be written by hardware and must stay uncached.
 - `0x20000000` is mapped too, uncached. On an OMAP 5912 that is 250 KB of internal memory. Whether the firmware uses it is unknown.
 
 ## Where to look
