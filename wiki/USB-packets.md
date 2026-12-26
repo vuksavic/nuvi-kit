@@ -18,7 +18,7 @@ the scan: commands `0x31` `0x32` `0x54` `0x55` `0x6e` `0x6f` are known from read
 | command `0x02` | `0x11` | position. **Private** | |
 | command `0x05` | `0x0e` | clock, UTC | seen |
 | command `0x0e` | `0x26` | probably the unit ID. **Private** | seen |
-| command `0x0f` | `0x1b`, `0xb3` | 121 records of 20 bytes, meaning unknown | seen |
+| command `0x0f` | `0x1b`, `0xb3` | GPS clock by temperature: 121 records of 20 bytes, one per degree from -35 to 85 C | seen |
 | command `0x31`, stop `0x32` | `0x33` | live position once a second. **Private** | seen |
 | command `0x3f` | `0x5f` | map storage state and size | seen |
 | command `0x48`, `0x276` | `0x6a`, `0x4b0` | part numbers of flash chips and circuit board | seen |
@@ -76,7 +76,12 @@ Answers read from a real unit:
 | `0x96` | `0xb0`, twice | per flash chip: index, number of 2 KiB pages, three unknown u32 |
 | `0x97` | `0xf7` | software list: u16 id, u16 version, u32 flags (bit 0 = missing), three texts |
 | `0x276` | `0x4b0` | circuit board part number |
-| `0x267`, `0x269`, `0x277`, `0x278` | `0x49c`, `0x4c0`, `0x4b1`, `0x4b2` | unknown |
+| `0x0f` | `0xb3`, 121 times | i8 temperature in C at byte 0, u32 clock value at 4, u32 average over the satellites in use at 8, f64 current clock value at 12 (from the code) |
+| `0x267` | `0x49c` | two i16: raw readings for 0 and 2500 mV of the voltage calibration, both -32768 if there is none (from the code) |
+| `0x269` | `0x4c0` | u16 0 to 3, from setting `0x13a`, meaning unknown |
+| `0x277`, `0x278` | `0x4b1`, `0x4b2` | u8 each, hardware variant read at startup. The second selects how the screen is set up (from the code) |
+
+**Do not send packet `0x49c` to the nüvi.** It stores a new voltage calibration in region 34.
 
 ## Packets we added
 

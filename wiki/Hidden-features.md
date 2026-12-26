@@ -135,7 +135,14 @@ start. On our unit it goes back to 2008. **It shows when the nüvi was used, so 
 - Otherwise a sample: 3 bits state, 8 bits temperature in C (signed), 7 bits voltage, mV = 3500 + n * 1700 / 128.
 - States: 0 charging, 1 "NTC Fault" (ours at 40 C and more), 2 on battery, 3 charged, 4 bad battery.
 
-The code is at `0x100e77a8` and `0x100e79d2`. What writes `batt_log.bin` next to it is unknown.
+The code is at `0x100e77a8` and `0x100e79d2`.
+
+`batt_log.bin` next to it is the older form, written by an earlier firmware. This one does not name the file. It has no header, only
+u16 words. **Keep it private too.**
+
+- Low 4 bits all 1: start marker of two words (u32), time = value >> 2, seconds since 1989-12-31, probably local time.
+- Otherwise a sample, about one per minute: bits 0-1 state (2 = on battery), bits 2-8 voltage as above, bits 9-15 temperature, scale unsure.
+  The temperature starts at 0 and needs several minutes to settle.
 
 ## Help pages (from the code)
 

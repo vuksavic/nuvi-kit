@@ -25,8 +25,8 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 | **14** | `0x6e0000` | **main firmware, the only one we write** |
 | 16 | `0x40000` | startup picture |
 | 17 | `0x3685000` | voices |
-| 34 | `0x20000` | nearly empty, starts with the same mark as region 13 |
-| 45 | `0x20000` | empty |
+| 34 | `0x20000` | 16 bytes: mark that ties it to region 13, battery voltage calibration (two floats), switch for the language list |
+| 45 | `0x20000` | crash report, moved into the settings at the next start. Normally empty |
 | 41 | `0x200000` | unknown. Neither LOADER nor the read function of the firmware can read it |
 | 43 | `0x20000` | X-Loader software 2.50 |
 | 48 | `0x5d800000` | internal drive, with the flash translation layer (FTL) |
@@ -35,6 +35,13 @@ Sizes were read with packet `0x3d4`, names from the software list (command `0x97
 The firmware has names for more regions (`0x103b05ac`), which our unit does not use: 10 Suppmap, 21 and 22 Suppmap1 and 2, 46 custom POI,
 50 and 76 dealer database and POI, 51 store demo, 77 a second map, 245 remote software, 247 GXM30, 248 GTM20. It has no name for
 34 and 41.
+
+Two more come from the code only. Region 86 (`0x56`) is a stored language list. Region 90 (`0x5a`) can hold a small program that the
+firmware loads into RAM (`0x100ea860`) and gives each GPS position (`0x10154abc`), but only inside a rough outline of China and with a
+certain kind of map loaded. It is probably the position shift that Chinese maps need. On our unit region 86 cannot be read, and
+the first bytes of region 90 are all `0xff`, so there is no such program.
+
+Region 34 of our unit has no voltage calibration. The firmware then uses fixed values: mV = 2.146 * raw + 1276.8.
 
 The bootloader is region 5: all 169,216 used bytes of the region are in Garmin's decrypted boot file. In the
 update that file has the stream number 8, which some notes call "region 8". We never write it: it is the way back after a bad flash.
@@ -45,7 +52,8 @@ region 13 private**, it holds map unlock codes and favorites. We have not tried 
 ## Sensors
 
 Packet `0x3f4` reads ten sensor channels. On our unit with the cable in: channel 2 about 3.3 V, channels
-4 to 9 between 1.5 and 2.0 V, channels 0, 1 and 3 near 0. We do not know which is which. The service page
+4 to 9 between 1.5 and 2.0 V, channels 0, 1 and 3 near 0. From the code (`0x100dc7cc`): 0, 1 and 3 are the touch screen, 2 is the USB ID pin, 6 is Temp 1,
+7 probably the second temperature. We do not know 4, 5, 8 and 9. The service page
 shows two temperatures, supply voltage, battery state and charge current. See
 [Hidden features](Hidden-features.md).
 
