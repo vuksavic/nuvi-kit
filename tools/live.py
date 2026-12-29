@@ -25,7 +25,7 @@
   live.py calibrate        open the touch calibration; tapping the dots replaces the stored one
   live.py test             self-check, no device needed
 
-Needs the live link: open the hidden diagnostics menu on battery (wiki/Hidden-features.md),
+Needs the live link: open the hidden diagnostics menu on battery (https://github.com/vuksavic/nuvi-kit/wiki/Hidden-features),
 then plug the cable in. Exit returns to the normal menus and the link stays up.
 The nuvi shows up as 091e:0003, the same USB id as
 flashing mode, so this tool stops when the product data has no "nüvi 250".

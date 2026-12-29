@@ -15,9 +15,9 @@ kit controls it from a Linux PC and changes its firmware.
 - screenshots, clock, brightness, sound test, temperature and voltage log, service report
 - open Garmin's hidden service menu
 - a current map of the countries you pick, made from OpenStreetMap, for the SD card
-- a second map that you draw yourself, with an [invented island](wiki/Creative.md) as the example (not tried on a device yet)
+- a second map that you draw yourself, with an [invented island](https://github.com/vuksavic/nuvi-kit/wiki/Creative) as the example (not tried on a device yet)
 
-**With the modified firmware** (the names are [patches](wiki/Patches.md))
+**With the modified firmware** (the names are [patches](https://github.com/vuksavic/nuvi-kit/wiki/Patches))
 
 - the menus stay usable while the nüvi is plugged into the PC
 - remote control: see the screen in a window and click to touch it
@@ -28,7 +28,7 @@ kit controls it from a Linux PC and changes its firmware.
 - the PC draws on the nüvi's screen and gets the touches (`display`)
 - your own programs in the Tools menu, from the internal storage or an SD card (`apps`, the SD card is not tried on a device yet).
   Examples in C are in `mods/apps`, one in TypeScript is in `mods/pocketjs`
-- [for fun](wiki/Creative.md): the sky above you, a creature that eats kilometers, and a cockpit, music and departures panel for the desk
+- [for fun](https://github.com/vuksavic/nuvi-kit/wiki/Creative): the sky above you, a creature that eats kilometers, and a cockpit, music and departures panel for the desk
   (`apps`, tested in an emulator only)
 - a faster map and Garmin's hidden drive recorder (`apps`)
 
@@ -40,12 +40,12 @@ python3 tools/nuvitool.py --test       # must say ok
 python3 tools/nuvitool.py              # opens the window
 ```
 
-Then follow [Getting started](wiki/Getting-started.md). Before you flash, read
-[Flashing and recovery](wiki/Flashing-and-recovery.md).
+Then follow [Getting started](https://github.com/vuksavic/nuvi-kit/wiki/Getting-started). Before you flash, read
+[Flashing and recovery](https://github.com/vuksavic/nuvi-kit/wiki/Flashing-and-recovery).
 
 ## Wiki
 
-[**wiki/Home.md**](wiki/Home.md) explains the tool, the hidden features and how to recover from a bad flash. For
+The [**wiki**](https://github.com/vuksavic/nuvi-kit/wiki) explains the tool, the hidden features and how to recover from a bad flash. For
 developers it documents the firmware, the USB packets and what we tried, including what failed.
 
 ## No Garmin files
@@ -66,7 +66,7 @@ python3 mods/apps/apps_test.py                              # needs clang, lld a
 python3 tools/fw.py test; python3 tools/packets.py test; python3 tools/movie.py test   # these need your imported stock firmware
 ```
 
-To add another nüvi, start with [Other models](wiki/Other-models.md).
+To add another nüvi, start with [Other models](https://github.com/vuksavic/nuvi-kit/wiki/Other-models).
 
 ## License
 
