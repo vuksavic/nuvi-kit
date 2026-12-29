@@ -8,7 +8,7 @@
 Nothing is sent to a nuvi, because some packets erase memory. Calls into the rest of the firmware are
 recorded and skipped, once returning 0 and once returning 1. A branch that needs another value stays
 hidden, and so do numbers that only set a flag (command 0x31 for example).
-Meanings: wiki/USB-packets.md. Needs unicorn and stock/firmware.bin.
+Meanings: https://github.com/vuksavic/nuvi-kit/wiki/USB-packets. Needs unicorn and stock/firmware.bin.
 """
 import struct, sys
 from multiprocessing import Pool

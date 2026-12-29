@@ -15,7 +15,7 @@ kit controls it from a Linux PC and changes its firmware.
 - screenshots, clock, brightness, sound test, temperature and voltage log, service report
 - open Garmin's hidden service menu
 
-**With the modified firmware** (the names are [patches](wiki/Patches.md))
+**With the modified firmware** (the names are [patches](https://github.com/vuksavic/nuvi-kit/wiki/Patches))
 
 - the menus stay usable while the nüvi is plugged into the PC
 - remote control: see the screen in a window and click to touch it
@@ -36,12 +36,12 @@ python3 tools/nuvitool.py --test       # must say ok
 python3 tools/nuvitool.py              # opens the window
 ```
 
-Then follow [Getting started](wiki/Getting-started.md). Before you flash, read
-[Flashing and recovery](wiki/Flashing-and-recovery.md).
+Then follow [Getting started](https://github.com/vuksavic/nuvi-kit/wiki/Getting-started). Before you flash, read
+[Flashing and recovery](https://github.com/vuksavic/nuvi-kit/wiki/Flashing-and-recovery).
 
 ## Wiki
 
-[**wiki/Home.md**](wiki/Home.md) explains the tool, the hidden features and how to recover from a bad flash. For
+The [**wiki**](https://github.com/vuksavic/nuvi-kit/wiki) explains the tool, the hidden features and how to recover from a bad flash. For
 developers it documents the firmware, the USB packets and what we tried, including what failed.
 
 ## No Garmin files
@@ -61,7 +61,7 @@ for t in live nuvi srf monitor gcd_tool; do python3 tools/$t.py test; done; pyth
 python3 tools/fw.py test; python3 tools/packets.py test      # these need your imported stock firmware
 ```
 
-To add another nüvi, start with [Other models](wiki/Other-models.md).
+To add another nüvi, start with [Other models](https://github.com/vuksavic/nuvi-kit/wiki/Other-models).
 
 ## License
 
