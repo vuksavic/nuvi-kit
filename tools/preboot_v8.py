@@ -107,7 +107,7 @@ def flash(binfile, region=14, chunk_size=512, wait=120, started=lambda: None):
                 print("  %d/%d (%.0f%%) %.1f kB/s" % (off, len(data), 100.0*off/len(data), off/1024/el if el else 0), flush=True)
         drain_and_report()
         dev.write(BULK_OUT, usb_pkt(0x002D, struct.pack("<H", region)), 500)
-        print("RgnCmplt sent — watching...", flush=True)
+        print("RgnCmplt sent, watching...", flush=True)
         for _ in range(10):
             msgs = drain_and_report()
             if any(p[1] == 0x004A for p in msgs):
